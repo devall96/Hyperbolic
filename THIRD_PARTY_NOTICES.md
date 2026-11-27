@@ -24,7 +24,8 @@ Copyright (c) 2026 Matthew Stanley (https://1379.tech)
 | [SDL2](https://libsdl.org) | Window, input, audio | zlib |
 | MinGW-w64 runtime (`libstdc++-6.dll`, `libgcc_s_seh-1.dll`, `libwinpthread-1.dll`) | C++ runtime | GPL-3.0 with the GCC Runtime Library Exception; winpthreads: MIT/BSD |
 | [Dear ImGui](https://github.com/ocornut/imgui) (inside recomp-ui) | UI drawing | MIT |
-| [Fredoka](https://github.com/hafontia/Fredoka-One) by Milena Brandão | Menu text | SIL OFL 1.1 (`third_party/fonts/Fredoka/OFL.txt`) |
+| [Kanit](https://github.com/cadsondemak/kanit) by Cadson Demak | Menu and website text | SIL OFL 1.1 (`third_party/fonts/Kanit/OFL.txt`) |
+| [Bangers](https://github.com/googlefonts/bangers) by Vernon Adams | Titles | SIL OFL 1.1 (`third_party/fonts/Bangers/OFL.txt`) |
 | [Zig](https://ziglang.org) 0.17.1 (`gamekit/zig` in a build), with the [LLVM/Clang](https://llvm.org) it is built on | Compiles each game from your ROM on your PC (the game kit) | MIT (Zig); Apache 2.0 with LLVM Exception (LLVM, Clang, libc++ headers) |
 | [mingw-w64](https://www.mingw-w64.org) headers and C runtime sources, shipped inside Zig | The C library the game modules are compiled against | ZPL / public domain |
 

@@ -1,5 +1,10 @@
 # Hyperbolic
 
+![Hyperbolic](docs/art/banner.png)
+
+**[Website](https://devall96.github.io/Hyperbolic/)** · **[Releases](https://github.com/devall96/Hyperbolic/releases)** ·
+**[Frame times](docs/PERFORMANCE.md)**
+
 **Hyperbolic** plays three Game Boy Advance action RPGs on Windows from one launcher, as **static recompilations**:
 each game's code is translated ahead of time into a native PC program with
 [gbarecomp](https://github.com/mstan/gbarecomp), from **your own ROM**, on your PC.
@@ -32,8 +37,9 @@ each game's code is translated ahead of time into a native PC program with
 > way, don't run this.
 
 > [!WARNING]
-> **Very early.** Nothing is released yet. All three games start and reach play in scripted test runs of a few
-> minutes each; none has been played through, and sound, saves and controllers are not checked yet.
+> **Early.** All three games start and reach play, but only each game's opening minutes have been run, mostly by
+> scripted tests on one Windows 11 PC. None has been played through on Hyperbolic. Saves, save states and
+> controllers are built in and barely tested. Windows only.
 
 > [!NOTE]
 > **Not official.** Hyperbolic is a fan project. It isn't made by, affiliated with or endorsed by the games' owners
@@ -42,7 +48,7 @@ each game's code is translated ahead of time into a native PC program with
 ## How it works
 
 - **One program, three games.** `Hyperbolic.exe` opens a picker. Choosing a game starts it as its own process, and
-  the picker comes back when you close the game. Settings, controls and the optional BIOS are shared; each game has
+  the picker comes back when you close the game. Settings, controls and the BIOS are shared; each game has
   its own ROM, saves and save states.
 - **Your files are identified by their SHA-1.** Drop a `.gba` file or the BIOS on the picker, or put ROMs in the
   `roms` folder; Hyperbolic works out which game each one is. Only the USA releases listed below are supported.
@@ -61,6 +67,20 @@ each game's code is translated ahead of time into a native PC program with
 | *Dragon Ball Z - The Legacy of Goku II* (USA) | `18e0715dec419f3501c301511530d2edcd590f8b` |
 | *Dragon Ball Z - Buu's Fury* (USA) | `f1c4b07554d2a3b1ad2f325307051e775ce68087` |
 | Game Boy Advance BIOS | `300c20df6731a33952ded8c436f7f186d25d3492` |
+
+## What you get
+
+- **Enhanced audio** for all three games, music and effects: a new floating-point mixer for the games' own sound
+  engine, with clean resampling and cleaned-up samples, in place of the console's 16 kHz 8-bit mix. One switch.
+- **Display:** a resolution choice, integer scaling, sharp bilinear, scanlines, LCD grid and ghosting, and blurred
+  or black side bars.
+- **Save states, rewind and fast-forward**, and keyboard or controller with rebinding.
+- **Widescreen (experimental)** and **cheats** for each game, from mstan's ports plus new cheats for the first two
+  games. All off by default.
+- **Each game in its own colours** in the picker, the settings page and the in-game menu. The picture on each card
+  is made from your ROM on your PC.
+- **Frame times measured, not guessed:** every presented frame of each game's opening route is timed, and changes
+  that make the lows or hitches worse fail. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 ## Your data
 
@@ -93,7 +113,10 @@ sheet of what it showed.
 
 - `src/` Hyperbolic's own code: the picker, the per-game start, and building a game from a ROM.
 - `src/games/<game>/` and `games/<game>/game.toml`: each game's view code and function map, from mstan's ports.
-- `mods/preloaded/` cheats and view features (all off by default), from mstan's ports.
+- `src/games/webfoot_audio.cpp` the enhanced-audio mixer.
+- `mods/preloaded/` cheats and view features (all off by default), from mstan's ports and Hyperbolic's own.
+- `docs/` the website (`index.html`, own art only), release notes and the frame-time report.
+- `tools/audit_package.py`, `tools/package_release.ps1`: the release package and its check for game data.
 - `gbarecomp/`, `recomp-ui/` submodules: [devall96/gbarecomp](https://github.com/devall96/gbarecomp) and
   [devall96/recomp-ui](https://github.com/devall96/recomp-ui), forks of mstan's repositories.
 
@@ -103,7 +126,8 @@ sheet of what it showed.
   starts from. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for exactly which files are his.
 - **[devall96](https://github.com/devall96)**: the idea, the direction and the testing.
 - **Claude** (Anthropic), through Claude Code: Hyperbolic's own code, art and documentation.
-- Font: [Fredoka](https://github.com/hafontia/Fredoka-One) (SIL OFL 1.1).
+- Fonts: [Kanit](https://github.com/cadsondemak/kanit) and [Bangers](https://github.com/googlefonts/bangers)
+  (SIL OFL 1.1).
 
 *Dragon Ball Z* and the three games are the property of their respective owners. Game Boy Advance is a trademark of
 Nintendo. Hyperbolic is not affiliated with any of them.

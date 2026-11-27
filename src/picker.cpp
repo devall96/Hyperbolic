@@ -323,7 +323,8 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
             fonts = std::string(base) + "assets/fonts/";
             SDL_free(base);
         }
-        const std::string body_ttf = fonts + "ui_body.ttf", bold_ttf = fonts + "ui_bold.ttf";
+        // Kanit for text, Bangers (ui_title) for the name and the card titles.
+        const std::string body_ttf = fonts + "ui_body.ttf", bold_ttf = fonts + "ui_title.ttf";
         std::error_code ec;
         const ImWchar* ranges = io.Fonts->GetGlyphRangesDefault();
         if (fs::exists(fs::u8path(body_ttf), ec)) {
@@ -350,7 +351,10 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
     std::vector<std::atomic<int>> art_made(cards.size());
     for (std::size_t i = 0; i < cards.size(); ++i) {
         art_made[i] = 0;
-        if (hb_boxart_present(exe_dir, *cards[i].game))
+        // HYPERBOLIC_NO_BOXART=1 shows the cards with Hyperbolic's own marks only
+        // (for pictures of the picker that hold nothing from a game).
+        const char* no_art = std::getenv("HYPERBOLIC_NO_BOXART");
+        if (!(no_art && *no_art && *no_art != '0') && hb_boxart_present(exe_dir, *cards[i].game))
             load_tga(fs::u8path(exe_dir) / hb_boxart_file(*cards[i].game), art[i]);
     }
     std::atomic<bool> art_stop{false};

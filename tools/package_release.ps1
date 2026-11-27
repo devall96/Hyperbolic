@@ -60,7 +60,7 @@ foreach ($f in 'Hyperbolic.exe', 'SDL2.dll', 'libgcc_s_seh-1.dll', 'libstdc++-6.
 }
 # Fonts and Hyperbolic's own art, by name. Never assets\img\boxart_*: made from the player's ROMs.
 foreach ($f in 'LatoLatin-Bold.ttf', 'LatoLatin-Regular.ttf', 'NotoSansSymbols2-Regular.ttf', 'OpenMoji-black-glyf.ttf',
-               'ui_body.ttf', 'ui_bold.ttf', 'ui_title.ttf', 'licenses\Fredoka-OFL.txt') {
+               'ui_body.ttf', 'ui_bold.ttf', 'ui_title.ttf', 'licenses\Kanit-OFL.txt', 'licenses\Bangers-OFL.txt') {
     Copy-One (Join-Path $build "assets\fonts\$f") "assets\fonts\$f"
 }
 foreach ($f in 'brand_game.tga', 'verdict_bad.tga', 'verdict_none.tga', 'verdict_ok.tga',
@@ -99,7 +99,8 @@ Copy-One 'C:\msys64\mingw64\share\licenses\SDL2\LICENSE.txt' 'licenses\SDL2-zlib
 Copy-One 'C:\msys64\mingw64\share\licenses\gcc\COPYING.RUNTIME' 'licenses\GCC-Runtime-Library-Exception.txt'
 Copy-One 'C:\msys64\mingw64\share\licenses\gcc\COPYING3' 'licenses\GPL-3.0.txt'
 Copy-One 'C:\msys64\mingw64\share\licenses\libwinpthread\COPYING' 'licenses\winpthreads.txt'
-Copy-One (Join-Path $root 'third_party\fonts\Fredoka\OFL.txt') 'licenses\Fredoka-OFL-1.1.txt'
+Copy-One (Join-Path $root 'third_party\fonts\Kanit\OFL.txt') 'licenses\Kanit-OFL-1.1.txt'
+Copy-One (Join-Path $root 'third_party\fonts\Bangers\OFL.txt') 'licenses\Bangers-OFL-1.1.txt'
 Copy-One (Join-Path $root 'recomp-ui\assets\common\fonts\NOTICE.md') 'licenses\Launcher-fonts-NOTICE.md'
 Copy-One (Join-Path $root 'recomp-ui\src\third_party\imgui\LICENSE.txt') 'licenses\DearImGui-MIT.txt'
 Copy-One (Join-Path $root 'docs\README-release.txt') 'README.txt'

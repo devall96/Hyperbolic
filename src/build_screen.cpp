@@ -100,7 +100,7 @@ bool hb_run_build_screen(const std::function<bool(const HbProgress&, std::string
             fonts = std::string(base) + "assets/fonts/";
             SDL_free(base);
         }
-        const std::string body_ttf = fonts + "ui_body.ttf", title_ttf = fonts + "ui_bold.ttf";
+        const std::string body_ttf = fonts + "ui_body.ttf", title_ttf = fonts + "ui_title.ttf";
         std::error_code ec;
         if (std::filesystem::exists(std::filesystem::u8path(body_ttf), ec))
             body = io.Fonts->AddFontFromFileTTF(body_ttf.c_str(), 20.0f, nullptr,
