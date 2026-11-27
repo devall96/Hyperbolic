@@ -203,7 +203,7 @@ int prepare_native_code(const char* rom_path, const char* rom_sha1, const char* 
             return build_missing(paths, game, rom, sha, bios, bsha, progress, error);
         };
         std::string error;
-        if (!hb_run_build_screen(job, game.title, paths.out_dir + "/build.log", &error)) {
+        if (!hb_run_build_screen(job, game.title, game.theme, paths.out_dir + "/build.log", &error)) {
             if (error.empty()) return kExitBuildClosed;
             std::fprintf(stderr, "[hyperbolic] building %s failed: %s (exit %d)\n", game.title,
                          error.c_str(), kExitBuildFailed);
@@ -312,16 +312,10 @@ int run_one_game(const HbGame& game, std::vector<std::string> args, std::string 
     // (config.ini, keybinds.ini, bios.cfg); each game remembers its own ROM.
     opts.launcher_rom_cache_filename = rom_cfg.c_str();
 
-    // Hyperbolic's colours: deep indigo with an orange accent (src/picker.cpp).
-    opts.ui_theme =
-        "gba"
-        ";background=#0B0B1A;background2=#15152B"
-        ";panel=#15152B;panel_hovered=#1E1E3C"
-        ";control=#22223F;control_hovered=#2E2E55;border=#3A3A66"
-        ";accent=#FF8A1F;accent_dim=#C7650F;accent_text=#0B0B1A;accent2=#FFD23F"
-        ";text=#F2EEE6;text_muted=#9A96B0;good=#7BE0B0;warn=#F0A070"
-        ";focus_ring=#FFD23F;scanlines=0"
-        ";row_height=52;font_body=20;font_title=40;font_small=14";
+    // The game's own colours for its settings page and in-game menu (src/games.cpp).
+    static std::string theme;
+    theme = hb_theme_string(game.theme);
+    opts.ui_theme = theme.c_str();
 
     opts.desktop_entry_id = "hyperbolic";
     opts.desktop_entry_name = "Hyperbolic";
