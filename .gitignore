@@ -1,0 +1,78 @@
+# Copyrighted game data: never commit
+*.gba
+*.GBA
+*.gbc
+*.bin
+*.sav
+*.srm
+*.sgm
+*.state
+*.ss[0-9]
+*.zip
+*.7z
+*.rar
+*.ips
+*.bps
+bios/
+roms/
+
+# Anything made from a ROM or BIOS: recompiler output, game modules, dumps,
+# box art and backdrops cut from a ROM
+generated/
+generated_bios/
+games/*/generated/
+native/
+*.o
+*.obj
+*.exe
+*.dll
+*.so
+*.a
+*.lib
+*.pdb
+*dump*.bin
+assets/img/boxart*
+assets/img/backdrop*
+
+# Build trees and the downloaded compiler
+build/
+build-*/
+out/
+tools/toolchain-cache/
+tools/gbarecomp-cli/
+
+# Runtime caches, coverage and self-heal proposals (review by hand, never auto-merge)
+recomp_cache/
+recomp_coverage*.json
+recomp_master_misses*.toml.frag
+recomp_seed_proposals.toml
+selfheal*.json
+diagnostics/
+
+# Captures: screenshots, video and audio of a running game hold game graphics and sound
+captures/
+*.csv
+*.log
+*.bmp
+*.wav
+*.mp4
+*.avi
+
+# Player state (written next to the program)
+saves/
+logs/
+rom.cfg
+rom_*.cfg
+bios.cfg
+keybinds.ini
+config.ini
+input.ini
+hyperbolic.ini
+mods/state.toml
+
+# Editors and local tool settings
+.vs/
+.vscode/
+*.user
+.claude/
+__pycache__/
