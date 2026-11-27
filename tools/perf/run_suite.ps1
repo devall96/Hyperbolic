@@ -1,67 +1,99 @@
 <#
-TempleFrog frame-time suite. Windowed, real presents, scripted input.
+Hyperbolic frame-time suite. Windowed, real presents, scripted input.
 
-Scenarios (each run twice): cold start (runtime recomp_cache cleared) and warm
-start. One run replays tools/perf/make_trace.py's route from a fresh scratch
-save: boot/Konami/title (f0-700), menus and file select (f700-2200), first
-level traversal (f2200 on). Every presented frame's phase timing goes to a CSV
-(GBARECOMP_FRAME_PHASE), plus DWM present cadence (GBARECOMP_PRESENT_CADENCE).
+For each game: two cold starts (the runtime's recomp_cache cleared first) and
+two warm starts. Every run replays that game's route (tools/perf/make_trace.py)
+from power-on with a fresh scratch save: boot and logos, menus, opening scenes
+and dialogue, then walking and attacking in the first area. Every presented
+frame's phase timing goes to a CSV (GBARECOMP_FRAME_PHASE), with DWM present
+cadence beside it (GBARECOMP_PRESENT_CADENCE). tools/perf/frametime_report.py
+turns the CSVs into 1% and 0.1% lows, frame-time percentiles, hitch counts
+(over 25, 33, 50 and 100 ms), stutter and pacing, per segment, and compares
+with the game's baseline (tools/perf/baseline_<game>.json).
 
-No build lock: other recomp chats may build at the same time, which makes the numbers noisier. Re-run a
-suite if a hitch lines up with someone else's build.
+Other programs running at the same time make the numbers noisier. Re-run a
+suite when a hitch does not repeat.
 
-  powershell -NoProfile -ExecutionPolicy Bypass -File tools\perf\run_suite.ps1 [-Label name] [-Frames 5400] [-SaveBaseline]
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools\perf\run_suite.ps1 -Game buu [-Label name] [-SaveBaseline]
+  ... -Game all                       all three games
+  ... -Game buu -Standalone -Exe <path to a standalone port's exe>
+                                      the same route on one of mstan's standalone
+                                      builds (run from the exe's folder with game.toml)
+
+Results: build\captures\perf\<label>\<game>\ (git-ignored).
 #>
 param(
+    [ValidateSet('buu', 'log2', 'log', 'all')][string]$Game = 'all',
     [string]$Label = (Get-Date -Format 'yyyyMMdd-HHmmss'),
-    [string]$Exe = 'build\TempleFrog.exe',   # e.g. build-static\TempleFrog.exe for a baseline
-    [int]$Frames = 5400,
+    [string]$Exe = 'build\Hyperbolic.exe',
+    [switch]$Standalone,
+    [string]$StandaloneDir,          # working folder of the standalone port (holds game.toml)
     [int]$Repeats = 2,
-    [switch]$SaveBaseline
+    [switch]$SaveBaseline,
+    [switch]$NoBaseline
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$exe = if ([IO.Path]::IsPathRooted($Exe)) { $Exe } else { Join-Path $root $Exe }
-$out = Join-Path $root "captures\perf\$Label"
-$baseline = Join-Path $root 'tools\perf\baseline.json'
-$segments = 'boot:0-700,menus:700-2200,level:2200-'
-New-Item -ItemType Directory -Force $out | Out-Null
+$exePath = if ([IO.Path]::IsPathRooted($Exe)) { $Exe } else { Join-Path $root $Exe }
+$exeDir = Split-Path $exePath
 $env:PATH = "C:\msys64\mingw64\bin;$env:PATH"
+$games = if ($Game -eq 'all') { 'log', 'log2', 'buu' } else { @($Game) }
+$worst = 0
 
-$trace = Join-Path $out 'input_trace.txt'
-python -I (Join-Path $PSScriptRoot 'make_trace.py') $trace --frames $Frames --walk-start 2400 | Out-Null
+foreach ($g in $games) {
+    $out = Join-Path $root "build\captures\perf\$Label\$g"
+    New-Item -ItemType Directory -Force $out | Out-Null
+    $baseline = Join-Path $root "tools\perf\baseline_$g.json"
+    $trace = Join-Path $out 'input_trace.txt'
+    python -I (Join-Path $PSScriptRoot 'make_trace.py') --game $g $trace | Out-Null
+    $frames = [int](python -I (Join-Path $PSScriptRoot 'make_trace.py') --game $g --print-frames)
+    $segments = (python -I (Join-Path $PSScriptRoot 'make_trace.py') --game $g --print-segments)
+    $work = if ($Standalone) { if ($StandaloneDir) { $StandaloneDir } else { $exeDir } } else { $exeDir }
+    $cache = Join-Path $work 'recomp_cache'
 
-$csvs = @()
-try {
-    $runs = @()
-    foreach ($kind in 'cold', 'warm') { for ($i = 1; $i -le $Repeats; $i++) { $runs += "$kind$i" } }
-    foreach ($run in $runs) {
-        if ($run -like 'cold*') { Remove-Item (Join-Path $root 'recomp_cache') -Recurse -Force -ErrorAction SilentlyContinue }
-        $save = Join-Path $out "$run.sav"; Remove-Item $save -ErrorAction SilentlyContinue
-        $csv = Join-Path $out "$run.frames.csv"
-        $env:GBARECOMP_FRAME_PHASE = $csv
-        $env:GBARECOMP_PRESENT_CADENCE = '1'
-        $env:GBARECOMP_PRESENT_CADENCE_DUMP = Join-Path $out "$run.present.csv"
-        $env:GBARECOMP_INPUT_REPLAY = $trace
-        $sw = [Diagnostics.Stopwatch]::StartNew()
-        $p = Start-Process -FilePath $exe -WorkingDirectory $root -PassThru `
-            -ArgumentList @('--no-launcher', '--window', '--volume', '0', '--frames', $Frames, '--save-path', "`"$save`"", 'game.toml') `
-            -RedirectStandardOutput (Join-Path $out "$run.log") -RedirectStandardError (Join-Path $out "$run.err.log")
-        if (-not $p.WaitForExit(($Frames / 50 + 60) * 1000)) { $p.Kill(); Write-Host "$run TIMEOUT" }
-        Write-Host ("{0}: exit={1} wall={2:n1}s csv={3}" -f $run, $p.ExitCode, $sw.Elapsed.TotalSeconds, (Test-Path $csv))
-        if (Test-Path $csv) { $csvs += $csv }
+    $csvs = @()
+    try {
+        $runs = @()
+        foreach ($kind in 'cold', 'warm') { for ($i = 1; $i -le $Repeats; $i++) { $runs += "$kind$i" } }
+        foreach ($run in $runs) {
+            if ($run -like 'cold*') { Remove-Item $cache -Recurse -Force -ErrorAction SilentlyContinue }
+            $save = Join-Path $out "$run.sav"; Remove-Item $save -ErrorAction SilentlyContinue
+            $csv = Join-Path $out "$run.frames.csv"
+            $env:GBARECOMP_FRAME_PHASE = $csv
+            $env:GBARECOMP_PRESENT_CADENCE = '1'
+            $env:GBARECOMP_PRESENT_CADENCE_DUMP = Join-Path $out "$run.present.csv"
+            $env:GBARECOMP_INPUT_REPLAY = $trace
+            $env:GBARECOMP_DIAGNOSTICS = '0'
+            $common = @('--no-launcher', '--window', '--volume', '0', '--frames', $frames, '--save-path', "`"$save`"")
+            $gameArgs = if ($Standalone) { $common + @('game.toml') } else { @('--play', $g) + $common }
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            $p = Start-Process -FilePath $exePath -WorkingDirectory $work -PassThru -ArgumentList $gameArgs `
+                -RedirectStandardOutput (Join-Path $out "$run.log") -RedirectStandardError (Join-Path $out "$run.err.log")
+            if (-not $p.WaitForExit(($frames / 50 + 90) * 1000)) { $p.Kill(); Write-Host "$g $run TIMEOUT" }
+            Write-Host ("{0} {1}: exit={2} wall={3:n1}s csv={4}" -f $g, $run, $p.ExitCode, $sw.Elapsed.TotalSeconds, (Test-Path $csv))
+            Remove-Item $save -ErrorAction SilentlyContinue
+            if (Test-Path $csv) { $csvs += "$run.frames.csv" }
+        }
+    } finally {
+        foreach ($v in 'GBARECOMP_FRAME_PHASE', 'GBARECOMP_PRESENT_CADENCE', 'GBARECOMP_PRESENT_CADENCE_DUMP',
+                       'GBARECOMP_INPUT_REPLAY', 'GBARECOMP_DIAGNOSTICS') {
+            Remove-Item "Env:$v" -ErrorAction SilentlyContinue
+        }
     }
-} finally {
-    foreach ($v in 'GBARECOMP_FRAME_PHASE', 'GBARECOMP_PRESENT_CADENCE', 'GBARECOMP_PRESENT_CADENCE_DUMP', 'GBARECOMP_INPUT_REPLAY') {
-        Remove-Item "Env:$v" -ErrorAction SilentlyContinue
+
+    if (-not $csvs) { Write-Host "${g}: no frame CSVs captured"; $worst = 2; continue }
+    # Run the report from the results folder so runs are named cold1.frames.csv etc.
+    $reportArgs = @('-I', (Join-Path $PSScriptRoot 'frametime_report.py')) + $csvs + @(
+        '--segments', $segments, '--skip', '30', '--json', 'report.json', '--md', 'report.md')
+    if ((Test-Path $baseline) -and -not $SaveBaseline -and -not $NoBaseline -and -not $Standalone) {
+        $reportArgs += @('--baseline', $baseline)
+    }
+    Push-Location $out
+    try { python @reportArgs | Out-Null; $code = $LASTEXITCODE } finally { Pop-Location }
+    Write-Host ("{0}: report {1} (exit {2})" -f $g, (Join-Path $out 'report.md'), $code)
+    if ($code -gt $worst) { $worst = $code }
+    if ($SaveBaseline -and -not $Standalone) {
+        Copy-Item (Join-Path $out 'report.json') $baseline -Force; Write-Host "baseline saved: $baseline"
     }
 }
-
-if (-not $csvs) { throw 'no frame CSVs captured' }
-$reportArgs = @('-I', (Join-Path $PSScriptRoot 'frametime_report.py')) + $csvs + @(
-    '--segments', $segments, '--skip', '30', '--json', (Join-Path $out 'report.json'), '--md', (Join-Path $out 'report.md'))
-if ((Test-Path $baseline) -and -not $SaveBaseline) { $reportArgs += @('--baseline', $baseline) }
-python @reportArgs
-$code = $LASTEXITCODE
-if ($SaveBaseline) { Copy-Item (Join-Path $out 'report.json') $baseline -Force; Write-Host "baseline saved: $baseline" }
-exit $code
+exit $worst
