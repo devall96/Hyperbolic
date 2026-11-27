@@ -160,7 +160,14 @@ add_custom_command(TARGET Hyperbolic POST_BUILD
         "${CMAKE_CURRENT_SOURCE_DIR}/art/icon/hyperbolic_256.png" "$<TARGET_FILE_DIR:Hyperbolic>/assets/img/icon.png"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CMAKE_CURRENT_SOURCE_DIR}/art/icon/brand_game.tga" "$<TARGET_FILE_DIR:Hyperbolic>/assets/img/brand_game.tga"
-    COMMENT "Staging the Hyperbolic icon")
+    # The shared launcher library stages a photograph of a Game Boy Advance
+    # (with its wordmark) for the Controls page and a console maker's logo mark
+    # as its default emblem. Hyperbolic ships neither: its own drawing replaces
+    # the photograph (art/pad/make_pad.py) and its own mark is the emblem.
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/art/pad/pad_gba.tga" "$<TARGET_FILE_DIR:Hyperbolic>/assets/img/pad_gba.tga"
+    COMMAND ${CMAKE_COMMAND} -E rm -f "$<TARGET_FILE_DIR:Hyperbolic>/assets/img/brand_mark.tga"
+    COMMENT "Staging the Hyperbolic icon and art")
 
 # Menu fonts: Fredoka, under the names the menus look for, with its licence.
 set(HYPERBOLIC_FONTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/Fredoka")

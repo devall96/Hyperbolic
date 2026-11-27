@@ -32,7 +32,10 @@ md5 = "3a74fce97f1ea2b28c2a50ec3df0acee"
 [bios]
 path = "../../bios/gba_bios.bin"
 sha1 = "300c20df6731a33952ded8c436f7f186d25d3492"
-hle = true
+# Hyperbolic: hle = false. mstan's port runs this game on gbarecomp's BIOS
+# replacements (hle = true); Hyperbolic runs all three games on the player's
+# own BIOS, recompiled once into a module they share.
+hle = false
 
 [rom]
 path = "../../roms/buu.gba"

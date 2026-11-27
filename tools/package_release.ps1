@@ -63,10 +63,13 @@ foreach ($f in 'LatoLatin-Bold.ttf', 'LatoLatin-Regular.ttf', 'NotoSansSymbols2-
                'ui_body.ttf', 'ui_bold.ttf', 'ui_title.ttf', 'licenses\Fredoka-OFL.txt') {
     Copy-One (Join-Path $build "assets\fonts\$f") "assets\fonts\$f"
 }
-foreach ($f in 'brand_game.tga', 'brand_mark.tga', 'pad_gba.tga', 'verdict_bad.tga', 'verdict_none.tga', 'verdict_ok.tga',
+foreach ($f in 'brand_game.tga', 'verdict_bad.tga', 'verdict_none.tga', 'verdict_ok.tga',
                'verdict_warn.tga', 'flags.png', 'icon.png', 'icon.ico') {
     Copy-One (Join-Path $build "assets\img\$f") "assets\img\$f"
 }
+# The handheld on the Controls page is Hyperbolic's own drawing, taken from the source tree: never the
+# launcher library's photograph of the console. Its logo mark (brand_mark.tga) is not shipped at all.
+Copy-One (Join-Path $root 'art\pad\pad_gba.tga') 'assets\img\pad_gba.tga'
 # Each game's config and licence, from the source tree (not from build\, where a run may have left files).
 foreach ($g in 'buu', 'log', 'log2') {
     foreach ($f in Get-ChildItem (Join-Path $root "games\$g") -File) { Copy-One $f.FullName "games\$g\$($f.Name)" }
@@ -83,7 +86,7 @@ Copy-Item (Join-Path $build 'gamekit\zig') (Join-Path $stage 'gamekit\zig') -Rec
 # Folders for the player's files.
 New-Item -ItemType Directory -Force (Join-Path $stage 'roms'), (Join-Path $stage 'bios') | Out-Null
 Set-Content (Join-Path $stage 'roms\PUT YOUR ROMS HERE.txt') "Copy your own .gba files here (any file names), or drop them on the Hyperbolic window.`r`nSupported: the USA releases listed in README.txt." -Encoding ascii
-Set-Content (Join-Path $stage 'bios\PUT YOUR BIOS HERE.txt') "Optional: your own Game Boy Advance BIOS dump as gba_bios.bin.`r`nSHA-1: 300c20df6731a33952ded8c436f7f186d25d3492" -Encoding ascii
+Set-Content (Join-Path $stage 'bios\PUT YOUR BIOS HERE.txt') "Required: your own Game Boy Advance BIOS dump as gba_bios.bin, or drop it on the Hyperbolic window.`r`nSHA-1: 300c20df6731a33952ded8c436f7f186d25d3492" -Encoding ascii
 
 # Licences.
 Copy-One (Join-Path $root 'LICENSE') 'licenses\Hyperbolic-MIT.txt'

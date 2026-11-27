@@ -95,6 +95,25 @@ void hyperbolic_start_log(const std::string& exe_dir) {
 
 std::string hyperbolic_find_bios(const std::string& exe_dir) { return find_bios(exe_dir); }
 
+bool hyperbolic_is_retail_bios(const std::string& path) {
+    std::error_code ec;
+    if (path.empty() || fs::file_size(fs::u8path(path), ec) != 16384u || ec) return false;
+    return hyperbolic_file_sha1(path) == "300c20df6731a33952ded8c436f7f186d25d3492";
+}
+
+std::string hyperbolic_retail_bios(const std::string& exe_dir) {
+    const std::string bios = find_bios(exe_dir);
+    return hyperbolic_is_retail_bios(bios) ? bios : std::string();
+}
+
+void hyperbolic_remember_bios(const std::string& exe_dir, const std::string& path) {
+    std::error_code ec;
+    const fs::path abs = fs::absolute(fs::u8path(path), ec);
+    const auto u8 = (ec ? fs::u8path(path) : abs).u8string();
+    std::ofstream out(fs::u8path(exe_dir) / "bios.cfg", std::ios::trunc);
+    out << std::string(u8.begin(), u8.end()) << "\n";
+}
+
 std::string hyperbolic_file_sha1(const std::string& path) {
     std::ifstream in(fs::u8path(path), std::ios::binary);
     if (!in) return {};

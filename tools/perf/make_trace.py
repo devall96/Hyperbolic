@@ -22,11 +22,13 @@ DIRS = [KEY_RIGHT, KEY_DOWN, KEY_LEFT, KEY_UP]
 # mash_start: first press. talk_start: START presses stop. walk_start: walking begins.
 # frames: length of the run. segments: name -> first frame (for the report).
 ROUTES = {
-    # Buu's Fury: title by f900; file select f1000; intro scenes and the chapter
-    # card to f5000; Snake Way dialogue to f6800; then free movement.
-    "buu": dict(mash_start=940, talk_start=5000, walk_start=6900, frames=10800,
-                segments=[("boot", 0), ("menus", 900), ("intro_scenes", 1400),
-                          ("dialogue", 5000), ("overworld", 6900)]),
+    # Buu's Fury: BIOS logo, then the title by f1185; file select f1285; intro
+    # scenes and the chapter card to f5285; Snake Way dialogue to f7085; then
+    # free movement. (The game ran without the BIOS logo until all three games
+    # were moved to the player's BIOS: every frame here is 285 later than then.)
+    "buu": dict(mash_start=1225, talk_start=5285, walk_start=7185, frames=11085,
+                segments=[("boot", 0), ("menus", 1185), ("intro_scenes", 1685),
+                          ("dialogue", 5285), ("overworld", 7185)]),
     # The Legacy of Goku II: BIOS logo and publisher logos to f1500; title and
     # new game to f2300; opening dialogue; then free movement.
     "log2": dict(mash_start=300, talk_start=2300, walk_start=3400, frames=8400,

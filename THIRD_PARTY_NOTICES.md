@@ -30,8 +30,10 @@ Copyright (c) 2026 Matthew Stanley (https://1379.tech)
 
 gbarecomp brings its own dependencies (see `gbarecomp/THIRD_PARTY_ATTRIBUTION.md`).
 
-The Hyperbolic icon and the picker's artwork are original: they are drawn by `art/icon/make_icon.py` and
-`src/picker.cpp` from geometry alone and contain no game art or logos.
+The Hyperbolic icon, the picker's artwork and the handheld on the Controls page are original: they are drawn by
+`art/icon/make_icon.py`, `src/picker.cpp` and `art/pad/make_pad.py` from geometry alone and contain no game art,
+product photographs or logos. The shared launcher library's photograph of the console and its default logo mark
+are not shipped.
 
 *Dragon Ball Z* and the three games are the property of their respective owners. Game Boy Advance is a trademark of
 Nintendo. Hyperbolic is not affiliated with or endorsed by any of them.
