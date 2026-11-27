@@ -1,0 +1,42 @@
+# Every file a Hyperbolic release package may hold, as regular expressions on
+# the path inside the package (forward slashes, whole path must match).
+# tools/audit_package.py --allowlist fails the package on anything else, so a
+# new kind of file has to be added here on purpose. Nothing made from a game
+# belongs on this list.
+
+# The program and its runtime libraries.
+Hyperbolic\.exe
+SDL2\.dll
+libgcc_s_seh-1\.dll
+libstdc\+\+-6\.dll
+libwinpthread-1\.dll
+
+# Documents and licences.
+README\.txt
+THIRD_PARTY_NOTICES\.md
+licenses/[A-Za-z0-9.\-]+\.(txt|md)
+
+# Fonts and Hyperbolic's own art (never box art: that is made from the player's ROM).
+assets/fonts/(LatoLatin-Bold|LatoLatin-Regular|NotoSansSymbols2-Regular|OpenMoji-black-glyf|ui_body|ui_bold|ui_title)\.ttf
+assets/fonts/licenses/[A-Za-z0-9.\-]+\.txt
+assets/img/(brand_game|brand_mark|pad_gba|verdict_bad|verdict_none|verdict_ok|verdict_warn)\.tga
+assets/img/(flags|icon)\.png
+assets/img/icon\.ico
+
+# Each game's recompiler config (function addresses, no code) and its licence.
+games/(buu|log|log2)/(game\.toml|CHEATS\.md|LICENSE-mstan-PolyForm-NC\.md|PERMISSIONS-mstan\.md)
+
+# Preloaded mod packages (manifests only).
+mods/packages/[a-z0-9.\-]+/1\.0\.0/manifest\.toml
+
+# The game kit: recompiler, module SDK, and the Zig compiler (checked file by
+# file against the pristine toolchain by --trusted).
+gamekit/KIT_ID
+gamekit/gba_bios\.toml
+gamekit/gba_recompile\.exe
+gamekit/sdk/[a-z0-9_]+\.(h|cpp)
+gamekit/zig/.+
+
+# Empty folders for the player's own files, with a note in each.
+roms/PUT YOUR ROMS HERE\.txt
+bios/PUT YOUR BIOS HERE\.txt

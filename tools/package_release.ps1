@@ -4,87 +4,136 @@ Build Hyperbolic's Windows release package from build\ (Release):
   powershell -NoProfile -ExecutionPolicy Bypass -File tools\package_release.ps1 -Version 0.1.0
 
 Writes out\release\Hyperbolic-<version>-windows-x64.zip, SHA256SUMS.txt and BUILDINFO.json.
-The package holds the program, its DLLs, Hyperbolic's own art and fonts, the preloaded mods, the licences and the
-game kit (recompiler, module SDK and compiler) that builds the game from the player's ROM on their PC
-(gbarecomp/docs/GAME_MODULES.md). build\ must be configured with HYPERBOLIC_GAME_MODULES=ON (the default).
-It never holds a ROM, BIOS, save, save state, the player's settings, logs, images made from the ROM or code
-recompiled from the ROM or BIOS; the audit at the end (tools\audit_package.py) fails the build if any of those,
-or a personal path, gets in.
+
+The package holds the program, its DLLs, Hyperbolic's own art and fonts, each game's recompiler config,
+the preloaded mod manifests, the licences and the game kit (recompiler, module SDK and compiler) that
+builds each game from the player's ROM on their PC (gbarecomp/docs/GAME_MODULES.md).
+
+It never holds a ROM, a BIOS, any part of one, code recompiled from one, a picture or sound captured
+from a game, a save, a save state, the player's settings, or a log. Files are copied in one by one from
+a fixed list (never "everything in build\"), and the audit at the end (tools\audit_package.py) fails
+the build if anything not on tools\package_allowlist.txt, any bytes of the three ROMs or the BIOS, any
+recompiler-made name or any personal path is found. The audit also runs over the source tree.
+
+-RomDir / -Bios point at the developer's own ROMs and BIOS, which the audit needs to look for their
+bytes. Without them the package is still built but the script stops with an error unless -NoRomAudit
+is given, because the strongest check did not run.
 #>
-param([Parameter(Mandatory)][string]$Version, [string]$BuildDir = 'build')
+param(
+    [Parameter(Mandatory)][string]$Version,
+    [string]$BuildDir = 'build',
+    [string]$RomDir,                                           # holds "DBZ Buu", "DBZ LoG2", "DBZ LoG" (default: the folder above the repo)
+    [string]$Bios,                                             # default: ..\Frog\gbarecomp\bios\gba_bios.bin
+    [string]$ZigDir,                                           # the pristine trimmed Zig the kit was made from
+    [switch]$NoRomAudit
+)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+if (-not $RomDir) { $RomDir = Split-Path $root }
+if (-not $Bios) { $Bios = Join-Path (Split-Path $root) 'Frog\gbarecomp\bios\gba_bios.bin' }
 $build = if ([IO.Path]::IsPathRooted($BuildDir)) { $BuildDir } else { Join-Path $root $BuildDir }
 $name = "Hyperbolic-$Version-windows-x64"
 $out = Join-Path $root 'out\release'
 $stage = Join-Path $out $name
-# A build with the game linked in must never be packaged.
+
+# The build must be a game-module build with the game kit: nothing linked in.
 $cache = Get-Content (Join-Path $build 'CMakeCache.txt') -Raw
-if ($cache -notmatch 'HYPERBOLIC_GAME_MODULES:BOOL=ON' -or -not (Test-Path (Join-Path $build 'gamekit\KIT_ID'))) {
-    throw "$build is not a game-module build (HYPERBOLIC_GAME_MODULES=ON with the game kit); refusing to package it"
+if ($cache -notmatch 'GBARECOMP_GAME_MODULE:BOOL=ON' -or -not (Test-Path (Join-Path $build 'gamekit\KIT_ID'))) {
+    throw "$build is not a game-module build with the game kit; refusing to package it"
 }
-if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+if (-not $ZigDir) {
+    if ($cache -match 'HYPERBOLIC_ZIG_DIR:PATH=(.+)') { $ZigDir = $Matches[1].Trim() }
+}
+if (-not $ZigDir -or -not (Test-Path (Join-Path $ZigDir 'VERSION'))) { throw "cannot find the pristine Zig tree (-ZigDir)" }
+
+if (Test-Path $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 New-Item -ItemType Directory -Force $stage | Out-Null
-
-# Program and runtime DLLs.
-foreach ($f in 'Hyperbolic.exe', 'SDL2.dll', 'gbarecomp-hqx.dll', 'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll') {
-    Copy-Item (Join-Path $build $f) $stage
+function Copy-One([string]$from, [string]$to) {
+    $dest = Join-Path $stage $to
+    New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null
+    Copy-Item -LiteralPath $from -Destination $dest
 }
-# Art and fonts (never the box art or backdrop: those are made from the player's ROM on their PC).
-Copy-Item (Join-Path $build 'assets') (Join-Path $stage 'assets') -Recurse
-Remove-Item (Join-Path $stage 'assets\img\boxart.tga'), (Join-Path $stage 'assets\img\backdrop.tga') -ErrorAction SilentlyContinue
-Copy-Item (Join-Path $build 'third-party') (Join-Path $stage 'third-party') -Recurse
-# Preloaded mod packages only (not the player's selection).
-New-Item -ItemType Directory -Force (Join-Path $stage 'mods') | Out-Null
-Copy-Item (Join-Path $build 'mods\packages') (Join-Path $stage 'mods\packages') -Recurse
-# The game kit: builds the game from the player's ROM and BIOS on their PC.
-Copy-Item (Join-Path $build 'gamekit') (Join-Path $stage 'gamekit') -Recurse
 
-# game.toml with release-relative BIOS path.
-$toml = Get-Content (Join-Path $root 'game.toml') -Raw
-$toml = $toml -replace 'path = "gbarecomp/bios/gba_bios.bin"', 'path = "bios/gba_bios.bin"'
-Set-Content -Path (Join-Path $stage 'game.toml') -Value $toml -NoNewline -Encoding utf8
-New-Item -ItemType Directory -Force (Join-Path $stage 'roms'), (Join-Path $stage 'bios'), (Join-Path $stage 'saves') | Out-Null
-Set-Content (Join-Path $stage 'roms\PUT YOUR ROM HERE.txt') "Copy your own Frogger's Adventures: Temple of the Frog (USA) ROM here as frog_us.gba,`r`nor pick it in the launcher (Play > Browse For ROM). SHA-1: 7b4c27009198df18555e63fb5dcad223eaf09815" -Encoding ascii
-Set-Content (Join-Path $stage 'bios\PUT YOUR BIOS HERE.txt') "Copy your own Game Boy Advance BIOS dump here as gba_bios.bin,`r`nor pick it in the launcher (Settings > System > BIOS). SHA-1: 300c20df6731a33952ded8c436f7f186d25d3492" -Encoding ascii
+# ---- the fixed list ----------------------------------------------------------
+foreach ($f in 'Hyperbolic.exe', 'SDL2.dll', 'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll') {
+    Copy-One (Join-Path $build $f) $f
+}
+# Fonts and Hyperbolic's own art, by name. Never assets\img\boxart_*: made from the player's ROMs.
+foreach ($f in 'LatoLatin-Bold.ttf', 'LatoLatin-Regular.ttf', 'NotoSansSymbols2-Regular.ttf', 'OpenMoji-black-glyf.ttf',
+               'ui_body.ttf', 'ui_bold.ttf', 'ui_title.ttf', 'licenses\Fredoka-OFL.txt') {
+    Copy-One (Join-Path $build "assets\fonts\$f") "assets\fonts\$f"
+}
+foreach ($f in 'brand_game.tga', 'brand_mark.tga', 'pad_gba.tga', 'verdict_bad.tga', 'verdict_none.tga', 'verdict_ok.tga',
+               'verdict_warn.tga', 'flags.png', 'icon.png', 'icon.ico') {
+    Copy-One (Join-Path $build "assets\img\$f") "assets\img\$f"
+}
+# Each game's config and licence, from the source tree (not from build\, where a run may have left files).
+foreach ($g in 'buu', 'log', 'log2') {
+    foreach ($f in Get-ChildItem (Join-Path $root "games\$g") -File) { Copy-One $f.FullName "games\$g\$($f.Name)" }
+}
+# Preloaded mod manifests, from the source tree (never the player's mods\state.toml).
+foreach ($f in Get-ChildItem (Join-Path $root 'mods\preloaded\packages') -Recurse -File -Filter 'manifest.toml') {
+    Copy-One $f.FullName ('mods\packages\' + $f.FullName.Substring((Join-Path $root 'mods\preloaded\packages').Length + 1))
+}
+# The game kit.
+foreach ($f in 'KIT_ID', 'gba_bios.toml', 'gba_recompile.exe') { Copy-One (Join-Path $build "gamekit\$f") "gamekit\$f" }
+foreach ($f in Get-ChildItem (Join-Path $build 'gamekit\sdk') -File) { Copy-One $f.FullName "gamekit\sdk\$($f.Name)" }
+Copy-Item (Join-Path $build 'gamekit\zig') (Join-Path $stage 'gamekit\zig') -Recurse
+
+# Folders for the player's files.
+New-Item -ItemType Directory -Force (Join-Path $stage 'roms'), (Join-Path $stage 'bios') | Out-Null
+Set-Content (Join-Path $stage 'roms\PUT YOUR ROMS HERE.txt') "Copy your own .gba files here (any file names), or drop them on the Hyperbolic window.`r`nSupported: the USA releases listed in README.txt." -Encoding ascii
+Set-Content (Join-Path $stage 'bios\PUT YOUR BIOS HERE.txt') "Optional: your own Game Boy Advance BIOS dump as gba_bios.bin.`r`nSHA-1: 300c20df6731a33952ded8c436f7f186d25d3492" -Encoding ascii
 
 # Licences.
-$lic = Join-Path $stage 'licenses'
-New-Item -ItemType Directory -Force $lic | Out-Null
-Copy-Item (Join-Path $root 'LICENSE') (Join-Path $lic 'Hyperbolic-MIT.txt')
-Copy-Item (Join-Path $root 'THIRD_PARTY_NOTICES.md') $stage
-Copy-Item (Join-Path $root 'gbarecomp\LICENSE') (Join-Path $lic 'gbarecomp-PolyForm-Noncommercial-1.0.0.txt')
-Copy-Item (Join-Path $root 'recomp-ui\LICENSE') (Join-Path $lic 'recomp-ui-MIT.txt')
-Copy-Item 'C:\msys64\mingw64\share\licenses\SDL2\LICENSE.txt' (Join-Path $lic 'SDL2-zlib.txt')
-Copy-Item 'C:\msys64\mingw64\share\licenses\gcc\COPYING.RUNTIME' (Join-Path $lic 'GCC-Runtime-Library-Exception.txt')
-Copy-Item 'C:\msys64\mingw64\share\licenses\gcc\COPYING3' (Join-Path $lic 'GPL-3.0.txt')
-Copy-Item 'C:\msys64\mingw64\share\licenses\libwinpthread\COPYING' (Join-Path $lic 'winpthreads.txt')
-Copy-Item (Join-Path $root 'third_party\fonts\Chewy\LICENSE.txt') (Join-Path $lic 'Chewy-Apache-2.0.txt')
-Copy-Item (Join-Path $root 'third_party\fonts\Fredoka\OFL.txt') (Join-Path $lic 'Fredoka-OFL-1.1.txt')
-Copy-Item (Join-Path $root 'recomp-ui\assets\common\fonts\NOTICE.md') (Join-Path $lic 'Launcher-fonts-NOTICE.md')
-Copy-Item (Join-Path $root 'recomp-ui\src\third_party\imgui\LICENSE.txt') (Join-Path $lic 'DearImGui-MIT.txt') -ErrorAction SilentlyContinue
-Copy-Item (Join-Path $root 'docs\README-release.txt') (Join-Path $stage 'README.txt')
-# RecompLauncher's setup and settings profile, next to the program (https://recomplauncher.com/sdk).
-Copy-Item (Join-Path $root 'recomplauncher.json') $stage
-$null = Get-Content (Join-Path $stage 'recomplauncher.json') -Raw | ConvertFrom-Json   # fails the build on bad JSON
+Copy-One (Join-Path $root 'LICENSE') 'licenses\Hyperbolic-MIT.txt'
+Copy-One (Join-Path $root 'THIRD_PARTY_NOTICES.md') 'THIRD_PARTY_NOTICES.md'
+Copy-One (Join-Path $root 'gbarecomp\LICENSE') 'licenses\gbarecomp-PolyForm-Noncommercial-1.0.0.txt'
+Copy-One (Join-Path $root 'gbarecomp\PERMISSIONS.md') 'licenses\gbarecomp-PERMISSIONS.md'
+Copy-One (Join-Path $root 'gbarecomp\THIRD_PARTY_ATTRIBUTION.md') 'licenses\gbarecomp-THIRD-PARTY-ATTRIBUTION.md'
+Copy-One (Join-Path $root 'recomp-ui\LICENSE') 'licenses\recomp-ui-MIT.txt'
+Copy-One 'C:\msys64\mingw64\share\licenses\SDL2\LICENSE.txt' 'licenses\SDL2-zlib.txt'
+Copy-One 'C:\msys64\mingw64\share\licenses\gcc\COPYING.RUNTIME' 'licenses\GCC-Runtime-Library-Exception.txt'
+Copy-One 'C:\msys64\mingw64\share\licenses\gcc\COPYING3' 'licenses\GPL-3.0.txt'
+Copy-One 'C:\msys64\mingw64\share\licenses\libwinpthread\COPYING' 'licenses\winpthreads.txt'
+Copy-One (Join-Path $root 'third_party\fonts\Fredoka\OFL.txt') 'licenses\Fredoka-OFL-1.1.txt'
+Copy-One (Join-Path $root 'recomp-ui\assets\common\fonts\NOTICE.md') 'licenses\Launcher-fonts-NOTICE.md'
+Copy-One (Join-Path $root 'recomp-ui\src\third_party\imgui\LICENSE.txt') 'licenses\DearImGui-MIT.txt'
+Copy-One (Join-Path $root 'docs\README-release.txt') 'README.txt'
 
-# ---- audit ----------------------------------------------------------------
-# ROM/BIOS files, saves, settings, game code (recompiler-made names; with the ROM and BIOS at hand, slices of
-# their bytes too) and personal strings: the Windows account name inside a user path (the public GitHub handle
-# devall96 is fine), local folders and private contact details.
-$audit = @('-I', (Join-Path $root 'tools\audit_package.py'), $stage)
-foreach ($n in @('proton.me', 'OneDrive\Documents', 'Claude Work', 'devall96@', "Users\$env:USERNAME", "Users/$env:USERNAME")) {
-    $audit += @('--needle', $n)
+# ---- audit ---------------------------------------------------------------------
+$roms = @()
+foreach ($r in "DBZ Buu\Dragon Ball Z - Buu's Fury (USA).gba", 'DBZ LoG2\Dragon Ball Z - The Legacy of Goku II (USA).gba',
+               'DBZ LoG\Dragon Ball Z - The Legacy of Goku (USA).gba') {
+    $p = Join-Path $RomDir $r
+    if (Test-Path -LiteralPath $p) { $roms += (Resolve-Path -LiteralPath $p).Path }
 }
-$rom = Join-Path $root 'roms\frog_us.gba'; $bios = Join-Path $root 'gbarecomp\bios\gba_bios.bin'
-if (Test-Path $rom) { $audit += @('--rom', $rom) }
-if (Test-Path $bios) { $audit += @('--bios', $bios) }
-python @audit
-if ($LASTEXITCODE -ne 0) { throw 'release audit failed' }
+$haveAll = ($roms.Count -eq 3) -and (Test-Path -LiteralPath $Bios)
+if (-not $haveAll -and -not $NoRomAudit) {
+    throw "the three ROMs and the BIOS were not all found (-RomDir, -Bios): the audit cannot look for their bytes. Pass -NoRomAudit to package anyway."
+}
+# Personal strings: the Windows account name inside a user path, local folders, private contact details
+# (the public GitHub handle is fine).
+$needles = @('proton.me', 'OneDrive\Documents', 'Claude Work', 'devall96@', "Users\$env:USERNAME", "Users/$env:USERNAME")
+function Invoke-Audit([string[]]$extra) {
+    # -P keeps the script's folder off the module path; not -I, because the audit needs numpy, which
+    # is usually installed in the user's own packages.
+    $a = @('-P', (Join-Path $root 'tools\audit_package.py')) + $extra
+    foreach ($r in $roms) { $a += @('--rom', $r) }
+    if (Test-Path -LiteralPath $Bios) { $a += @('--bios', (Resolve-Path -LiteralPath $Bios).Path) }
+    python @a
+    if ($LASTEXITCODE -ne 0) { throw 'release audit failed' }
+}
+$packageArgs = @($stage, '--allowlist', (Join-Path $root 'tools\package_allowlist.txt'), '--trusted', "$ZigDir=gamekit\zig")
+foreach ($n in $needles) { $packageArgs += @('--needle', $n) }
+Write-Host 'audit: the package'
+Invoke-Audit $packageArgs
+Write-Host 'audit: the source tree (files git tracks, submodules included)'
+Invoke-Audit @($root, '--git', '--exceptions', (Join-Path $root 'tools\audit_source_exceptions.txt'))
 
 # ---- zip, sums, build info ----------------------------------------------------
 $zip = Join-Path $out "$name.zip"
-Remove-Item $zip -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath $zip -ErrorAction SilentlyContinue
 Compress-Archive -Path $stage -DestinationPath $zip -CompressionLevel Optimal
 $commit = { param($dir) (git -C $dir rev-parse HEAD).Trim() }
 $info = [ordered]@{
@@ -93,11 +142,15 @@ $info = [ordered]@{
     hyperbolic_commit = & $commit $root
     gbarecomp_commit = & $commit (Join-Path $root 'gbarecomp')
     recomp_ui_commit = & $commit (Join-Path $root 'recomp-ui')
-    rom_sha1 = '7b4c27009198df18555e63fb5dcad223eaf09815'
-    bios_sha1 = '300c20df6731a33952ded8c436f7f186d25d3492'
+    rom_sha1 = [ordered]@{
+        log = 'a3c8c76742f11fc6a3f6e3fcca20992458cac0b5'
+        log2 = '18e0715dec419f3501c301511530d2edcd590f8b'
+        buu = 'f1c4b07554d2a3b1ad2f325307051e775ce68087'
+    }
     toolchain = 'MSYS2 MinGW-w64 GCC, CMake Release (-O3)'
     game_kit = (Get-Content (Join-Path $build 'gamekit\KIT_ID') -Raw).Trim()
     game_compiler = (Get-Content (Join-Path $build 'gamekit\zig\VERSION') -Raw).Trim()
+    audited_against_roms = $haveAll
 }
 $info | ConvertTo-Json | Set-Content (Join-Path $out 'BUILDINFO.json') -Encoding utf8
 $sums = foreach ($f in (Get-Item $zip), (Get-Item (Join-Path $out 'BUILDINFO.json'))) {
