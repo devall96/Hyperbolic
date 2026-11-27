@@ -403,13 +403,31 @@ int main(int argc, char** argv) {
     // The picker. Each game runs as its own process; the picker returns after.
     std::string last;
     for (;;) {
-        const std::string id = hb_run_picker(exe_dir, last);
-        if (id.empty()) return 0;
-        last = id;
-        const int code = run_self(exe, {"--play", id});
+        const HbPick pick = hb_run_picker(exe_dir, last);
+        if (pick.id.empty()) return 0;
+        last = pick.id;
+        // Play goes straight into the game with the saved settings; the
+        // settings page is the game's launcher page (ROM, display, sound,
+        // controls, mods), which has its own Play button.
+        std::vector<std::string> child = {"--play", pick.id};
+        if (!pick.settings) child.push_back("--no-launcher");
+        if (const char* extra = std::getenv("HYPERBOLIC_CHILD_ARGS")) {   // tests
+            std::string word;
+            for (const char* c = extra;; ++c) {
+                if (*c == ' ' || *c == 0) {
+                    if (!word.empty()) child.push_back(word);
+                    word.clear();
+                    if (*c == 0) break;
+                } else {
+                    word.push_back(*c);
+                }
+            }
+        }
+        const int code = run_self(exe, child);
         if (code < 0) {
-            std::fprintf(stderr, "[hyperbolic] could not start %s\n", id.c_str());
+            std::fprintf(stderr, "[hyperbolic] could not start %s\n", pick.id.c_str());
             return 1;
         }
+        if (std::getenv("HYPERBOLIC_PICKER_FRAMES")) return code;   // tests: one round
     }
 }
