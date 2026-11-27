@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 
+#include "boxart.h"
 #include "build_screen.h"
 #include "game_build.h"
 #include "game_module.h"
@@ -28,7 +29,10 @@
 #include "runtime.h"
 
 #if defined(GBAGAME_RECOMP_UI)
+#define SDL_MAIN_HANDLED   // main() below is the program's own
+#include <SDL.h>
 #include "game_launcher_boot.h"
+#include "recomp_runtime_ui.h"
 #endif
 
 #if defined(_WIN32)
@@ -194,6 +198,9 @@ int prepare_native_code(const char* rom_path, const char* rom_sha1, const char* 
     const std::string bios = want_bios ? bios_path : "";
     if (!hb_module_current(paths, HbModule::Cart, sha) ||
         (want_bios && !hb_module_current(paths, HbModule::Bios, bsha))) {
+        // The box-art helper (src/boxart.cpp) only ever uses a finished build.
+        if (const char* e = std::getenv("HYPERBOLIC_BOXART_HELPER"); e && *e && *e != '0')
+            return kExitBuildFailed;
         if (!hb_build_kit_present(paths)) {
             std::fprintf(stderr, "[hyperbolic] the game kit is missing from %s; reinstall "
                                  "Hyperbolic (exit %d)\n", paths.kit_dir.c_str(), kExitKitMissing);
@@ -285,6 +292,25 @@ int run_kit_selftest(const std::string& exe_dir) {
 
 // ---- one game ---------------------------------------------------------------
 
+// "Back to Hyperbolic" in the in-game menu (System): closes the game. Started
+// from the picker, that is all it takes, because the picker is waiting for the
+// game to end; started some other way (--play, --game, a shortcut), main()
+// opens the picker afterwards.
+bool g_back_to_launcher = false;
+#if defined(GBAGAME_RECOMP_UI)
+constexpr const char* kBackKey = "hyperbolic.back_to_launcher";
+RecompRuntimeUiItem g_menu_items[1];
+
+int menu_action(const char* key) {
+    if (std::strcmp(key, kBackKey) != 0) return 0;
+    g_back_to_launcher = true;
+    SDL_Event quit{};
+    quit.type = SDL_QUIT;   // the same path as closing the window: saves are flushed
+    SDL_PushEvent(&quit);
+    return 1;
+}
+#endif
+
 // Runs `game`. `args` is the command line without Hyperbolic's own flags;
 // `game_rom`, when set, is a ROM to start straight into (no launcher page).
 int run_one_game(const HbGame& game, std::vector<std::string> args, std::string game_rom,
@@ -293,7 +319,8 @@ int run_one_game(const HbGame& game, std::vector<std::string> args, std::string 
     std::error_code ec;
     fs::current_path(fs::u8path(exe_dir), ec);
 
-    static std::string config, save, states, rom_cfg;
+    static std::string config, save, states, rom_cfg, boxart;
+    boxart = hb_boxart_file(game);
     config = hb_game_config(game);
     save = hb_game_save(game);
     states = hb_game_states(game);
@@ -311,6 +338,19 @@ int run_one_game(const HbGame& game, std::vector<std::string> args, std::string 
     // Settings, controls and the BIOS choice are shared by the three games
     // (config.ini, keybinds.ini, bios.cfg); each game remembers its own ROM.
     opts.launcher_rom_cache_filename = rom_cfg.c_str();
+    // Art made from the player's own ROM (src/boxart.h), when it exists.
+    opts.launcher_boxart = boxart.c_str();
+#if defined(GBAGAME_RECOMP_UI)
+    g_menu_items[0] = RecompRuntimeUiItem{};
+    g_menu_items[0].key = kBackKey;
+    g_menu_items[0].section = "System";
+    g_menu_items[0].label = "Back to Hyperbolic";
+    g_menu_items[0].description = "Close this game and return to the game picker. Your in-game save is kept as usual.";
+    g_menu_items[0].type = RECOMP_RUNTIME_UI_ACTION;
+    opts.ui_extra_items = g_menu_items;
+    opts.ui_extra_item_count = 1;
+    opts.ui_action = menu_action;
+#endif
 
     // The game's own colours for its settings page and in-game menu (src/games.cpp).
     static std::string theme;
@@ -439,12 +479,20 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "[hyperbolic] %s isn't ready in this version\n", game->title);
             return 2;
         }
-        hyperbolic_start_log(exe_dir);
-        return run_one_game(*game, args, game_rom, exe_dir);
+        const char* helper = std::getenv("HYPERBOLIC_BOXART_HELPER");
+        if (!(helper && *helper && *helper != '0')) hyperbolic_start_log(exe_dir);
+        const int code = run_one_game(*game, args, game_rom, exe_dir);
+        // "Back to Hyperbolic" from a game that the picker did not start.
+        if (!g_back_to_launcher || std::getenv("HYPERBOLIC_FROM_PICKER")) return code;
     }
 
     // The picker. Each game runs as its own process; the picker returns after.
-    std::string last;
+#if defined(_WIN32)
+    _putenv_s("HYPERBOLIC_FROM_PICKER", "1");
+#else
+    setenv("HYPERBOLIC_FROM_PICKER", "1", 1);
+#endif
+    std::string last = game ? game->id : "";
     for (;;) {
         const HbPick pick = hb_run_picker(exe_dir, last);
         if (pick.id.empty()) return 0;
