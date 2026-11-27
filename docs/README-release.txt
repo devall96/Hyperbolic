@@ -16,19 +16,20 @@ Your own ROM of each game you want to play (USA releases):
   Dragon Ball Z - The Legacy of Goku II (USA)   SHA-1 18e0715dec419f3501c301511530d2edcd590f8b
   Dragon Ball Z - Buu's Fury (USA)              SHA-1 f1c4b07554d2a3b1ad2f325307051e775ce68087
 
-A Game Boy Advance BIOS is optional (SHA-1 300c20df6731a33952ded8c436f7f186d25d3492). With one in
-bios\gba_bios.bin the two Legacy of Goku games run on it; without one they run on built-in
-replacements. Buu's Fury does not use it.
+Your own Game Boy Advance BIOS dump (gba_bios.bin), required: all three games run on it.
+
+  Game Boy Advance BIOS                         SHA-1 300c20df6731a33952ded8c436f7f186d25d3492
 
 Getting started
 ---------------
 1. Unzip this folder anywhere you can write to (not Program Files).
-2. Run Hyperbolic.exe. Drop your .gba files on the window, or put them in the roms folder.
-   Hyperbolic works out which game each one is.
+2. Run Hyperbolic.exe. Drop your BIOS and your .gba files on the window (or put the BIOS in the
+   bios folder as gba_bios.bin and the ROMs in the roms folder). Hyperbolic works out which file
+   is which.
 3. Choose a game and press Enter.
 
-The first start of each game builds it from your ROM (a minute or two, once). This download holds no
-code, art or sound from any game: the game kit in the gamekit folder (Hyperbolic's recompiler and the
+The first start of each game builds it from your ROM, and the first of all also builds the BIOS (a
+minute or two, once). This download holds no code, art or sound from any game or from the BIOS: the game kit in the gamekit folder (Hyperbolic's recompiler and the
 Zig compiler) makes each game on your PC, into the native folder. The pictures on the game cards are
 made from your ROMs too.
 

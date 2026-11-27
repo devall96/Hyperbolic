@@ -21,7 +21,7 @@ each game's code is translated ahead of time into a native PC program with
 
 > [!CAUTION]
 > **No game files are included, and none ever will be**: not in the code, the releases, the issues or the wiki. You
-> supply each ROM from a cartridge you own. Hyperbolic's downloads hold no code or data made from any game: the code
+> supply each ROM from a cartridge you own, and the BIOS from your own console. Hyperbolic's downloads hold no code or data made from any game: the code
 > is made from your ROM on your PC, the first time you start that game. Please don't post ROMs, BIOS files or
 > anything taken from them here.
 
@@ -44,23 +44,23 @@ each game's code is translated ahead of time into a native PC program with
 - **One program, three games.** `Hyperbolic.exe` opens a picker. Choosing a game starts it as its own process, and
   the picker comes back when you close the game. Settings, controls and the optional BIOS are shared; each game has
   its own ROM, saves and save states.
-- **Your ROM is identified by its SHA-1.** Drop a `.gba` file on the picker, or put it in the `roms` folder;
-  Hyperbolic works out which game it is. Only the USA releases listed below are supported.
+- **Your files are identified by their SHA-1.** Drop a `.gba` file or the BIOS on the picker, or put ROMs in the
+  `roms` folder; Hyperbolic works out which game each one is. Only the USA releases listed below are supported.
 - **The game is built on your PC.** The first time you start a game, Hyperbolic recompiles your ROM and compiles the
   result into a module (`native\<game>-cart.dll`) with the game kit that comes with it (the recompiler and the
   [Zig](https://ziglang.org) C++ compiler). This takes a few minutes, once per game. It is built again only when an
   update changes the recompiler or the game's function map.
 - **The three games are never linked into one program.** Each is its own module, loaded by its own process.
-- **A BIOS is optional.** Buu's Fury runs on gbarecomp's own replacements for the BIOS calls. The two Legacy of
-  Goku games use your Game Boy Advance BIOS when you have one (`bios\gba_bios.bin`, SHA-1
-  `300c20df6731a33952ded8c436f7f186d25d3492`): it is recompiled once into `native\gba-bios.dll`, as in mstan's
-  ports. Without a BIOS they run on the replacements too.
+- **Your Game Boy Advance BIOS is required, once.** All three games run on the real BIOS, from a dump of your own
+  console (`gba_bios.bin`). Drop it on the picker, or put it in the `bios` folder; Hyperbolic recompiles it once
+  into `native\gba-bios.dll`, which the three games share. Without it no game starts.
 
 | ROM | SHA-1 |
 | --- | --- |
 | *Dragon Ball Z - The Legacy of Goku* (USA) | `a3c8c76742f11fc6a3f6e3fcca20992458cac0b5` |
 | *Dragon Ball Z - The Legacy of Goku II* (USA) | `18e0715dec419f3501c301511530d2edcd590f8b` |
 | *Dragon Ball Z - Buu's Fury* (USA) | `f1c4b07554d2a3b1ad2f325307051e775ce68087` |
+| Game Boy Advance BIOS | `300c20df6731a33952ded8c436f7f186d25d3492` |
 
 ## Your data
 

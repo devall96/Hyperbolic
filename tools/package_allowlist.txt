@@ -19,7 +19,7 @@ licenses/[A-Za-z0-9.\-]+\.(txt|md)
 # Fonts and Hyperbolic's own art (never box art: that is made from the player's ROM).
 assets/fonts/(LatoLatin-Bold|LatoLatin-Regular|NotoSansSymbols2-Regular|OpenMoji-black-glyf|ui_body|ui_bold|ui_title)\.ttf
 assets/fonts/licenses/[A-Za-z0-9.\-]+\.txt
-assets/img/(brand_game|brand_mark|pad_gba|verdict_bad|verdict_none|verdict_ok|verdict_warn)\.tga
+assets/img/(brand_game|pad_gba|verdict_bad|verdict_none|verdict_ok|verdict_warn)\.tga
 assets/img/(flags|icon)\.png
 assets/img/icon\.ico
 

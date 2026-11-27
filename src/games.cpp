@@ -75,7 +75,7 @@ const HbGame kGames[] = {
      "dragon-ball-z-legacy-of-goku-ii-us", true, true, &configure_log2, kThemeLog2},
     {"buu", "Dragon Ball Z: Buu's Fury", "Buu's Fury", "2004", "BG3E",
      "f1c4b07554d2a3b1ad2f325307051e775ce68087", 0x01C1707Fu,
-     "dragon-ball-z-buus-fury-us", true, false, &configure_buu, kThemeBuu},
+     "dragon-ball-z-buus-fury-us", true, true, &configure_buu, kThemeBuu},
 };
 
 }  // namespace

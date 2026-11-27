@@ -37,7 +37,7 @@ std::string u8(const fs::path& p) {
     return std::string(s.begin(), s.end());
 }
 
-enum class CardState { ComingSoon, NeedsRom, RomMissing, ReadyToBuild, Ready };
+enum class CardState { ComingSoon, NeedsRom, RomMissing, NeedsBios, ReadyToBuild, Ready };
 
 struct Card {
     const HbGame* game = nullptr;
@@ -53,9 +53,12 @@ void refresh(Card& card, const std::string& exe_dir) {
     if (!g.playable) { card.state = CardState::ComingSoon; return; }
     if (card.rom.empty()) { card.state = CardState::NeedsRom; return; }
     if (!fs::exists(fs::u8path(card.rom), ec)) { card.state = CardState::RomMissing; return; }
+    // Every game runs on the player's Game Boy Advance BIOS.
+    if (hyperbolic_retail_bios(exe_dir).empty()) { card.state = CardState::NeedsBios; return; }
     const HbBuildPaths paths = hb_build_paths(exe_dir, g.id);
-    card.state = hb_module_current(paths, HbModule::Cart, g.sha1) ? CardState::Ready
-                                                                  : CardState::ReadyToBuild;
+    card.state = hb_module_current(paths, HbModule::Cart, g.sha1) &&
+                         hb_module_current(paths, HbModule::Bios, kHbRetailBiosSha1)
+                     ? CardState::Ready : CardState::ReadyToBuild;
 }
 
 // Identifies a file by SHA-1 and remembers it for its game. Returns the game,
@@ -231,6 +234,7 @@ const char* state_text(CardState s) {
         case CardState::ComingSoon:   return "Not ready yet";
         case CardState::NeedsRom:     return "Needs your ROM";
         case CardState::RomMissing:   return "Your ROM has moved";
+        case CardState::NeedsBios:    return "Needs your BIOS";
         case CardState::ReadyToBuild: return "Ready to build";
         case CardState::Ready:        return "Ready";
     }
@@ -244,6 +248,8 @@ const char* state_hint(CardState s) {
         case CardState::NeedsRom:
         case CardState::RomMissing:
             return "Drop your own .gba file on this window, or press Enter to browse for it.";
+        case CardState::NeedsBios:
+            return "Drop your Game Boy Advance BIOS (gba_bios.bin) on this window, or put it in the bios folder.";
         case CardState::ReadyToBuild:
             return "The first start builds the game from your ROM. It takes a minute or two, once.";
         case CardState::Ready:
@@ -362,6 +368,11 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
             notice_until = SDL_GetTicks() + 4000;
             return;
         }
+        if (c.state == CardState::NeedsBios && !settings) {
+            notice = "Hyperbolic needs your Game Boy Advance BIOS first: drop gba_bios.bin on this window.";
+            notice_until = SDL_GetTicks() + 8000;
+            return;
+        }
         result.id = c.game->id;
         // Without a ROM, the game's page is where the player browses for one.
         result.settings = settings || c.state == CardState::NeedsRom ||
@@ -404,14 +415,25 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
             } else if (e.type == SDL_DROPFILE && e.drop.file) {
                 const std::string path = e.drop.file;
                 SDL_free(e.drop.file);
-                if (const HbGame* game = adopt_rom(exe_dir, path)) {
+                std::error_code size_ec;
+                const auto dropped_size = fs::file_size(fs::u8path(path), size_ec);
+                if (!size_ec && dropped_size == 16384u) {
+                    // A 16 KB file is a BIOS, not a ROM.
+                    if (hyperbolic_is_retail_bios(path)) {
+                        hyperbolic_remember_bios(exe_dir, path);
+                        notice = "Found your Game Boy Advance BIOS.";
+                        for (Card& c : cards) refresh(c, exe_dir);
+                    } else {
+                        notice = "That 16 KB file isn't the standard Game Boy Advance BIOS dump.";
+                    }
+                } else if (const HbGame* game = adopt_rom(exe_dir, path)) {
                     notice = std::string("Found ") + game->title + ".";
                     for (std::size_t i = 0; i < cards.size(); ++i) {
                         refresh(cards[i], exe_dir);
                         if (cards[i].game == game) selected = static_cast<int>(i);
                     }
                 } else {
-                    notice = "That file isn't one of the three supported ROMs (USA releases).";
+                    notice = "That file isn't one of the three supported ROMs (USA releases) or the BIOS.";
                 }
                 notice_until = SDL_GetTicks() + 6000;
             }
@@ -527,10 +549,17 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
         }
 
         // Footer: what the keys do, and the last message.
+        bool bios_missing = false;
+        for (const Card& c : cards)
+            if (c.state == CardState::NeedsBios) bios_missing = true;
         if (body) ImGui::PushFont(body);
         const float fy = screen.y - bottom + 30;
         if (!notice.empty() && SDL_GetTicks() < notice_until)
             dl->AddText(ImVec2(margin, fy), rgba(kGold), notice.c_str());
+        else if (bios_missing)
+            dl->AddText(ImVec2(margin, fy), rgba(kWarn),
+                        "Set-up: drop your Game Boy Advance BIOS (gba_bios.bin) on this window. "
+                        "All three games use it.");
         else
             dl->AddText(ImVec2(margin, fy), rgba(kMuted),
                         "Left / Right: choose     Enter or A: play     Tab or Y: settings, "

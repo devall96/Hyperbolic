@@ -156,6 +156,7 @@ int run_self(const std::string& exe, const std::vector<std::string>& args) {
 struct NativeCodeContext {
     std::string exe_dir;
     const HbGame* game = nullptr;
+    bool windowed = true;   // false for --no-window and other scripted runs: no message boxes
 };
 
 // Builds what is missing, behind the build window or (headless) as progress
@@ -182,11 +183,25 @@ bool build_missing(const HbBuildPaths& paths, const HbGame& game, const std::str
     return true;
 }
 
-// Called by the runtime once the ROM and BIOS are verified. Buu's Fury runs on
-// the runtime's BIOS replacements (its config says [bios] hle = true, as in
-// mstan's port). The two Legacy of Goku games run on the recompiled BIOS when
-// the player has the retail BIOS: a BIOS module is built from it, once, and
-// shared by both. Without one, the replacements stand in.
+// Says why a game can't start, in the log and, when there is a display, in a
+// message box (the game has no window of its own yet at this point).
+void report_blocker(const char* title, const std::string& message, bool show) {
+    std::fprintf(stderr, "[hyperbolic] %s\n", message.c_str());
+    std::fflush(stderr);
+#if defined(GBAGAME_RECOMP_UI)
+    if (show) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, title, message.c_str(), nullptr);
+#else
+    (void)title; (void)show;
+#endif
+}
+
+constexpr const char* kNeedBios =
+    "Hyperbolic needs your Game Boy Advance BIOS (gba_bios.bin, dumped from your own console) "
+    "before it can start a game. Drop the file on the Hyperbolic window, or put it in the bios folder.";
+
+// Called by the runtime once the ROM and BIOS are verified. All three games
+// run on the player's own BIOS: it is recompiled once into a module they share
+// (native/gba-bios), next to each game's own module. No BIOS, no start.
 int prepare_native_code(const char* rom_path, const char* rom_sha1, const char* bios_path,
                         const char* bios_sha1, void* user) {
     const auto* ctx = static_cast<const NativeCodeContext*>(user);
@@ -194,13 +209,17 @@ int prepare_native_code(const char* rom_path, const char* rom_sha1, const char* 
     const HbBuildPaths paths = hb_build_paths(ctx->exe_dir, game.id);
     const std::string rom = rom_path, sha = rom_sha1;
     const std::string bsha = bios_sha1 ? bios_sha1 : "";
-    const bool want_bios = game.lle_bios && bios_path && bios_path[0] && bsha == kHbRetailBiosSha1;
-    const std::string bios = want_bios ? bios_path : "";
+    const char* helper_env = std::getenv("HYPERBOLIC_BOXART_HELPER");
+    const bool helper = helper_env && *helper_env && *helper_env != '0';
+    if (!(bios_path && bios_path[0] && bsha == kHbRetailBiosSha1)) {
+        report_blocker("Hyperbolic", kNeedBios, !helper && ctx->windowed);
+        return kExitBiosMissing;
+    }
+    const std::string bios = bios_path;
     if (!hb_module_current(paths, HbModule::Cart, sha) ||
-        (want_bios && !hb_module_current(paths, HbModule::Bios, bsha))) {
+        !hb_module_current(paths, HbModule::Bios, bsha)) {
         // The box-art helper (src/boxart.cpp) only ever uses a finished build.
-        if (const char* e = std::getenv("HYPERBOLIC_BOXART_HELPER"); e && *e && *e != '0')
-            return kExitBuildFailed;
+        if (helper) return kExitBuildFailed;
         if (!hb_build_kit_present(paths)) {
             std::fprintf(stderr, "[hyperbolic] the game kit is missing from %s; reinstall "
                                  "Hyperbolic (exit %d)\n", paths.kit_dir.c_str(), kExitKitMissing);
@@ -219,18 +238,11 @@ int prepare_native_code(const char* rom_path, const char* rom_sha1, const char* 
     }
     std::string error;
     if (!gbarecomp::load_game_module(hb_module_path(paths, HbModule::Cart),
-                                     gbarecomp::GameModuleKind::Cart, rom_sha1, &error)) {
+                                     gbarecomp::GameModuleKind::Cart, rom_sha1, &error) ||
+        !gbarecomp::load_game_module(hb_module_path(paths, HbModule::Bios),
+                                     gbarecomp::GameModuleKind::Bios, bios_sha1, &error)) {
         std::fprintf(stderr, "[hyperbolic] %s (exit %d)\n", error.c_str(), kExitBuildFailed);
         return kExitBuildFailed;
-    }
-    if (game.lle_bios && !want_bios) {
-        std::fprintf(stderr, "[hyperbolic] no retail GBA BIOS: the runtime's BIOS replacements "
-                             "(HLE) stand in for it\n");
-    } else if (want_bios &&
-               !gbarecomp::load_game_module(hb_module_path(paths, HbModule::Bios),
-                                            gbarecomp::GameModuleKind::Bios, bios_sha1, &error)) {
-        std::fprintf(stderr, "[hyperbolic] %s; the runtime's BIOS replacements (HLE) stand in "
-                             "for it\n", error.c_str());
     }
     return 0;
 }
@@ -246,12 +258,12 @@ int run_prepare(std::string rom, const HbGame& game, const std::string& exe_dir)
                      paths.kit_dir.c_str(), kExitKitMissing);
         return kExitKitMissing;
     }
-    std::string bios, bios_sha1;
-    if (game.lle_bios) {
-        bios = hyperbolic_find_bios(exe_dir);
-        bios_sha1 = bios.empty() ? std::string() : hyperbolic_file_sha1(bios);
-        if (bios_sha1 != kHbRetailBiosSha1) bios.clear();
+    const std::string bios = hyperbolic_retail_bios(exe_dir);
+    if (bios.empty()) {
+        std::fprintf(stderr, "[hyperbolic] %s (exit %d)\n", kNeedBios, kExitBiosMissing);
+        return kExitBiosMissing;
     }
+    const std::string bios_sha1 = kHbRetailBiosSha1;
     std::string error;
     auto line = [](float f, const std::string& text) {
         std::printf("progress %.3f %s\n", f, text.c_str());
@@ -494,6 +506,19 @@ int run_one_game(const HbGame& game, std::vector<std::string> args, std::string 
     static NativeCodeContext native_ctx;
     native_ctx.exe_dir = exe_dir;
     native_ctx.game = &game;
+    native_ctx.windowed = !has_arg(args, "--no-window") && !has_arg(args, "--frames") &&
+                          !has_arg(args, "--capture-out");
+    // The player's BIOS, the same one for all three games (bios/gba_bios.bin
+    // or bios.cfg). A direct start without it stops here; with the settings
+    // page the player can still pick it there.
+    const std::string retail_bios = hyperbolic_retail_bios(exe_dir);
+    if (!retail_bios.empty()) {
+        if (!has_arg(args, "--bios")) args.insert(args.end(), {"--bios", retail_bios});
+    } else if (!has_arg(args, "--bios") &&
+               (!game_rom.empty() || has_arg(args, "--no-launcher"))) {
+        report_blocker("Hyperbolic", kNeedBios, native_ctx.windowed);
+        return kExitBiosMissing;
+    }
     opts.prepare_native_code = prepare_native_code;
     opts.prepare_native_code_user = &native_ctx;
 

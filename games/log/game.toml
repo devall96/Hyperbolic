@@ -9,9 +9,9 @@
 # colours, and the player can pick a screen type in the menu).
 # The function map, code copies and jump tables are mstan's work, unchanged.
 #
-# [bios] hle = false: with the player's retail BIOS, Hyperbolic builds a BIOS
-# module and the game runs on the recompiled BIOS, as in mstan's port. Without
-# a BIOS the runtime's replacements stand in.
+# [bios] hle = false: the game runs on the player's own BIOS, recompiled once
+# into a module the three games share, as in mstan's port. Hyperbolic requires
+# the BIOS.
 
 [game]
 name = "Dragon Ball Z: The Legacy of Goku"
