@@ -297,9 +297,105 @@ int run_kit_selftest(const std::string& exe_dir) {
 // game to end; started some other way (--play, --game, a shortcut), main()
 // opens the picker afterwards.
 bool g_back_to_launcher = false;
+
+// ---- Display > Resolution ----------------------------------------------------
+// The window's size in windowed mode, as a list of real resolutions next to
+// the engine's own "Window scale" (whole multiples of 240x160). The game keeps
+// its 3:2 shape inside the window (or widens, with a game's widescreen on).
+// The choice is shared by the three games: hyperbolic.ini next to the program.
+struct Resolution { int w, h; };
+constexpr Resolution kResolutions[] = {
+    {960, 640},   {1280, 720},  {1280, 800},  {1440, 960},  {1600, 900},
+    {1920, 1080}, {1920, 1200}, {1920, 1280}, {2560, 1440}, {3440, 1440}, {3840, 2160},
+};
+std::string g_ini_path;                    // <exe dir>/hyperbolic.ini
+std::vector<Resolution> g_resolutions;     // the ones that fit this display
+std::vector<std::string> g_resolution_names;
+std::vector<const char*> g_resolution_labels;
+Resolution g_saved_resolution{0, 0};       // 0x0: follow the window scale
+
+void load_resolution() {
+    g_saved_resolution = {0, 0};
+    std::FILE* f = std::fopen(g_ini_path.c_str(), "r");
+    if (!f) return;
+    char line[128];
+    while (std::fgets(line, sizeof(line), f)) {
+        int w = 0, h = 0;
+        if (std::sscanf(line, " resolution = %dx%d", &w, &h) == 2 && w >= 240 && h >= 160)
+            g_saved_resolution = {w, h};
+    }
+    std::fclose(f);
+}
+
+void save_resolution() {
+    std::FILE* f = std::fopen(g_ini_path.c_str(), "w");
+    if (!f) return;
+    std::fprintf(f, "# Hyperbolic's own settings, shared by the three games.\n");
+    if (g_saved_resolution.w > 0)
+        std::fprintf(f, "resolution = %dx%d\n", g_saved_resolution.w, g_saved_resolution.h);
+    std::fclose(f);
+}
+
 #if defined(GBAGAME_RECOMP_UI)
 constexpr const char* kBackKey = "hyperbolic.back_to_launcher";
-RecompRuntimeUiItem g_menu_items[1];
+constexpr const char* kResolutionKey = "hyperbolic.resolution";
+RecompRuntimeUiItem g_menu_items[2];
+
+void build_resolution_list() {
+    int max_w = 1 << 30, max_h = 1 << 30;
+#if defined(_WIN32)
+    max_w = GetSystemMetrics(SM_CXSCREEN);
+    max_h = GetSystemMetrics(SM_CYSCREEN);
+#endif
+    g_resolutions.clear();
+    g_resolution_names.clear();
+    g_resolution_labels.clear();
+    g_resolution_names.push_back("From window scale");
+    for (const Resolution& r : kResolutions) {
+        if (r.w > max_w || r.h > max_h) continue;
+        g_resolutions.push_back(r);
+        g_resolution_names.push_back(std::to_string(r.w) + " x " + std::to_string(r.h));
+    }
+    for (const std::string& name : g_resolution_names) g_resolution_labels.push_back(name.c_str());
+}
+
+// The game's window: the menu is open in it, so it has the keyboard.
+SDL_Window* game_window() {
+    if (SDL_Window* w = SDL_GetKeyboardFocus()) return w;
+    return SDL_GetMouseFocus();
+}
+
+int menu_get(const char* key, int* out) {
+    if (std::strcmp(key, kResolutionKey) != 0) return 0;
+    *out = 0;
+    // Show what the window really is: dragging its edge or changing the
+    // window scale takes it off the list again.
+    int w = g_saved_resolution.w, h = g_saved_resolution.h;
+    if (SDL_Window* win = game_window()) {
+        if (!(SDL_GetWindowFlags(win) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP)))
+            SDL_GetWindowSize(win, &w, &h);
+    }
+    for (std::size_t i = 0; i < g_resolutions.size(); ++i)
+        if (g_resolutions[i].w == w && g_resolutions[i].h == h) *out = static_cast<int>(i) + 1;
+    return 1;
+}
+
+int menu_set(const char* key, int value) {
+    if (std::strcmp(key, kResolutionKey) != 0) return 0;
+    if (value <= 0 || value > static_cast<int>(g_resolutions.size())) {
+        g_saved_resolution = {0, 0};   // back to the window scale, from the next start
+    } else {
+        g_saved_resolution = g_resolutions[static_cast<std::size_t>(value) - 1];
+        if (SDL_Window* win = game_window()) {
+            if (!(SDL_GetWindowFlags(win) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP))) {
+                SDL_SetWindowSize(win, g_saved_resolution.w, g_saved_resolution.h);
+                SDL_SetWindowPosition(win, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+            }
+        }
+    }
+    save_resolution();
+    return 1;
+}
 
 int menu_action(const char* key) {
     if (std::strcmp(key, kBackKey) != 0) return 0;
@@ -319,6 +415,8 @@ int run_one_game(const HbGame& game, std::vector<std::string> args, std::string 
     std::error_code ec;
     fs::current_path(fs::u8path(exe_dir), ec);
 
+    g_ini_path = path_string(fs::u8path(exe_dir) / "hyperbolic.ini");
+    load_resolution();
     static std::string config, save, states, rom_cfg, boxart;
     boxart = hb_boxart_file(game);
     config = hb_game_config(game);
@@ -347,10 +445,27 @@ int run_one_game(const HbGame& game, std::vector<std::string> args, std::string 
     g_menu_items[0].label = "Back to Hyperbolic";
     g_menu_items[0].description = "Close this game and return to the game picker. Your in-game save is kept as usual.";
     g_menu_items[0].type = RECOMP_RUNTIME_UI_ACTION;
+    build_resolution_list();
+    g_menu_items[1] = RecompRuntimeUiItem{};
+    g_menu_items[1].key = kResolutionKey;
+    g_menu_items[1].section = "Display";
+    g_menu_items[1].label = "Resolution";
+    g_menu_items[1].description = "The window's size in windowed mode. The game keeps its shape inside it. Fullscreen uses your display's own resolution. Shared by the three games.";
+    g_menu_items[1].type = RECOMP_RUNTIME_UI_CHOICE;
+    g_menu_items[1].minimum = 0;
+    g_menu_items[1].maximum = static_cast<int>(g_resolution_labels.size()) - 1;
+    g_menu_items[1].step = 1;
+    g_menu_items[1].choices = g_resolution_labels.data();
+    g_menu_items[1].choice_count = g_resolution_labels.size();
     opts.ui_extra_items = g_menu_items;
-    opts.ui_extra_item_count = 1;
+    opts.ui_extra_item_count = 2;
     opts.ui_action = menu_action;
+    opts.ui_get = menu_get;
+    opts.ui_set = menu_set;
 #endif
+    // Open at the saved resolution (Display > Resolution), if there is one.
+    opts.window_width = g_saved_resolution.w;
+    opts.window_height = g_saved_resolution.h;
 
     // The game's own colours for its settings page and in-game menu (src/games.cpp).
     static std::string theme;
