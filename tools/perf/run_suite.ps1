@@ -28,6 +28,8 @@ param(
     [string]$Exe = 'build\Hyperbolic.exe',
     [switch]$Standalone,
     [string]$StandaloneDir,          # working folder of the standalone port (holds game.toml)
+    [string]$Rom,                    # -Standalone: the ROM (the port's own roms\ path otherwise)
+    [string]$Bios,                   # -Standalone: the BIOS (the port's own bios path otherwise)
     [int]$Repeats = 2,
     [switch]$SaveBaseline,
     [switch]$NoBaseline
@@ -66,6 +68,8 @@ foreach ($g in $games) {
             $env:GBARECOMP_DIAGNOSTICS = '0'
             $common = @('--no-launcher', '--window', '--volume', '0', '--frames', $frames, '--save-path', "`"$save`"")
             $gameArgs = if ($Standalone) { $common + @('game.toml') } else { @('--play', $g) + $common }
+            if ($Standalone -and $Rom) { $gameArgs += @('--rom', "`"$Rom`"") }
+            if ($Standalone -and $Bios) { $gameArgs += @('--bios', "`"$Bios`"") }
             $sw = [Diagnostics.Stopwatch]::StartNew()
             $p = Start-Process -FilePath $exePath -WorkingDirectory $work -PassThru -ArgumentList $gameArgs `
                 -RedirectStandardOutput (Join-Path $out "$run.log") -RedirectStandardError (Join-Path $out "$run.err.log")

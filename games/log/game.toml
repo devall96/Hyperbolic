@@ -3,7 +3,10 @@
 # From mstan/DragonBallZLegacyOfGokuRecomp commit 8923b79 (2026-11-11),
 # Copyright (c) 2026 Matthew Stanley, PolyForm Noncommercial 1.0.0 (see
 # LICENSE-mstan-PolyForm-NC.md and PERMISSIONS-mstan.md in this folder).
-# Changed for Hyperbolic: the ROM, BIOS and save paths and the window title.
+# Changed for Hyperbolic: the ROM, BIOS and save paths, the window title, and
+# [video] screen (mstan's port starts with the "frontlit" GBA-screen colours,
+# which look washed out on a monitor; Hyperbolic starts with the plain
+# colours, and the player can pick a screen type in the menu).
 # The function map, code copies and jump tables are mstan's work, unchanged.
 #
 # [bios] hle = false: with the player's retail BIOS, Hyperbolic builds a BIOS
@@ -49,7 +52,7 @@ debug_port = 19933
 window_title = "Hyperbolic"
 
 [video]
-screen = "frontlit"
+screen = "raw"
 view_width = 240
 resize_view = false
 
