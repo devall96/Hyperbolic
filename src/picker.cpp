@@ -110,7 +110,7 @@ void hb_remember_rom(const std::string& exe_dir, const std::string& game_id,
 
 #if !defined(GBAGAME_RECOMP_UI)
 
-std::string hb_run_picker(const std::string&, const std::string&) {
+HbPick hb_run_picker(const std::string&, const std::string&) {
     std::fprintf(stderr, "[hyperbolic] this build has no picker; start a game with --play <id>\n");
     return {};
 }
@@ -156,6 +156,33 @@ void draw_hyperbola(ImDrawList* dl, ImVec2 centre, float size, ImU32 colour, ImU
     }
 }
 
+// The window's picture as a 24-bit .bmp (test hook; see the end of the loop).
+void save_bmp(const char* path, int w, int h) {
+    if (w <= 0 || h <= 0) return;
+    const int row = (w * 3 + 3) & ~3;
+    std::vector<unsigned char> pixels(static_cast<std::size_t>(row) * h);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glReadBuffer(GL_FRONT);
+    glReadPixels(0, 0, w, h, 0x80E0 /* GL_BGR */, GL_UNSIGNED_BYTE, pixels.data());
+    unsigned char head[54] = {0x42, 0x4D};
+    auto put = [&](int at, unsigned v) {
+        for (int i = 0; i < 4; ++i) head[at + i] = static_cast<unsigned char>(v >> (8 * i));
+    };
+    put(2, 54u + static_cast<unsigned>(pixels.size()));
+    put(10, 54);
+    put(14, 40);
+    put(18, static_cast<unsigned>(w));
+    put(22, static_cast<unsigned>(h));
+    head[26] = 1;
+    head[28] = 24;
+    put(34, static_cast<unsigned>(pixels.size()));
+    if (std::FILE* f = std::fopen(path, "wb")) {
+        std::fwrite(head, 1, sizeof(head), f);
+        std::fwrite(pixels.data(), 1, pixels.size(), f);
+        std::fclose(f);
+    }
+}
+
 const char* state_text(CardState s) {
     switch (s) {
         case CardState::ComingSoon:   return "Not ready yet";
@@ -173,18 +200,18 @@ const char* state_hint(CardState s) {
             return "This game is still being brought up in Hyperbolic.";
         case CardState::NeedsRom:
         case CardState::RomMissing:
-            return "Drop your own .gba file on this window, or press Play to browse for it.";
+            return "Drop your own .gba file on this window, or press Enter to browse for it.";
         case CardState::ReadyToBuild:
             return "The first start builds the game from your ROM. It takes a few minutes, once.";
         case CardState::Ready:
-            return "Press Play.";
+            return "Press Enter to play.";
     }
     return "";
 }
 
 }  // namespace
 
-std::string hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
+HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
     std::vector<Card> cards;
     int selected = 0;
     for (std::size_t i = 0; i < hb_game_count(); ++i) {
@@ -262,19 +289,24 @@ std::string hb_run_picker(const std::string& exe_dir, const std::string& last_id
     ImGui_ImplSDL2_InitForOpenGL(window, gl);
     ImGui_ImplOpenGL3_Init("#version 150");
 
-    std::string result, notice;
+    HbPick result;
+    std::string notice;
     Uint32 notice_until = 0;
     bool done = false;
-    auto play = [&](int index) {
+    auto pick = [&](int index, bool settings) {
         const Card& c = cards[static_cast<std::size_t>(index)];
         if (c.state == CardState::ComingSoon) {
             notice = std::string(c.game->short_title) + " isn't ready in Hyperbolic yet.";
             notice_until = SDL_GetTicks() + 4000;
             return;
         }
-        result = c.game->id;
+        result.id = c.game->id;
+        // Without a ROM, the game's page is where the player browses for one.
+        result.settings = settings || c.state == CardState::NeedsRom ||
+                          c.state == CardState::RomMissing;
         done = true;
     };
+    auto play = [&](int index) { pick(index, false); };
 
     while (!done) {
         SDL_Event e;
@@ -289,6 +321,7 @@ std::string hb_run_picker(const std::string& exe_dir, const std::string& last_id
                     case SDLK_LEFT:  case SDLK_a: selected = (selected + n - 1) % n; break;
                     case SDLK_RIGHT: case SDLK_d: selected = (selected + 1) % n; break;
                     case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE: play(selected); break;
+                    case SDLK_TAB: case SDLK_s: pick(selected, true); break;
                     case SDLK_ESCAPE: done = true; break;
                     default: break;
                 }
@@ -298,6 +331,8 @@ std::string hb_run_picker(const std::string& exe_dir, const std::string& last_id
                     case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: selected = (selected + 1) % n; break;
                     case SDL_CONTROLLER_BUTTON_A: case SDL_CONTROLLER_BUTTON_START:
                         play(selected); break;
+                    case SDL_CONTROLLER_BUTTON_Y: case SDL_CONTROLLER_BUTTON_X:
+                        pick(selected, true); break;
                     case SDL_CONTROLLER_BUTTON_B: done = true; break;
                     default: break;
                 }
@@ -415,8 +450,8 @@ std::string hb_run_picker(const std::string& exe_dir, const std::string& last_id
             dl->AddText(ImVec2(margin, fy), rgba(kGold), notice.c_str());
         else
             dl->AddText(ImVec2(margin, fy), rgba(kMuted),
-                        "Left / Right: choose     Enter or A: play     Esc or B: quit     "
-                        "Drop a .gba file to add a ROM");
+                        "Left / Right: choose     Enter or A: play     Tab or Y: settings, "
+                        "controls and mods     Esc or B: quit");
         if (body) ImGui::PopFont();
         if (small) ImGui::PushFont(small);
         const char* legal = "Unofficial fan project. No game files included. Built on gbarecomp by "
@@ -435,10 +470,20 @@ std::string hb_run_picker(const std::string& exe_dir, const std::string& last_id
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         SDL_GL_SwapWindow(window);
-        // Test hook: save nothing, just leave after a number of frames.
+        // Test hooks: after HYPERBOLIC_PICKER_FRAMES frames, save the picture to
+        // HYPERBOLIC_PICKER_SHOT (a .bmp) and leave, choosing the game named in
+        // HYPERBOLIC_PICKER_PICK if there is one.
         if (const char* frames = std::getenv("HYPERBOLIC_PICKER_FRAMES")) {
             static int left = std::atoi(frames);
-            if (--left <= 0) done = true;
+            if (--left <= 0 && !done) {
+                if (const char* shot = std::getenv("HYPERBOLIC_PICKER_SHOT")) save_bmp(shot, w, h);
+                if (const char* want = std::getenv("HYPERBOLIC_PICKER_PICK")) {
+                    for (int i = 0; i < n; ++i)
+                        if (std::string(want) == cards[static_cast<std::size_t>(i)].game->id)
+                            pick(i, false);
+                }
+                done = true;
+            }
         }
     }
 

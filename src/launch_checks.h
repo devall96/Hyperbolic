@@ -10,9 +10,7 @@
 enum HyperbolicExit {
     kExitRomMissing = 20,      // the ROM file could not be opened
     kExitZipWithoutRom = 21,   // a .zip with no .gba file inside
-    kExitEuropeanRom = 22,     // the European release (AFRP); needs the USA one
-    kExitWrongRom = 23,        // some other file
-    kExitBiosMissing = 24,     // no BIOS, and no way to ask for one (Big Picture)
+    kExitWrongRom = 23,        // not this game's supported ROM (another game, region or file)
     kExitBuildFailed = 25,     // building the game from the ROM failed (see native/build.log)
     kExitKitMissing = 26,      // the game kit (recompiler and compiler) is missing
     kExitBuildClosed = 27,     // the player closed the window while the game was being built
@@ -25,15 +23,15 @@ enum HyperbolicExit {
 void hyperbolic_start_log(const std::string& exe_dir);
 
 // For a --game start, before the game boots: reads the ROM (a .gba, or a .zip
-// holding one, which is unpacked into roms/ and `rom_path` pointed at it),
-// checks it is the USA release, and in Big Picture mode makes sure a BIOS is in
-// place. Returns 0, or one of the exit codes above after printing why.
-// `rom_sha1`, when given, gets the ROM's SHA-1 (lower-case hex).
+// holding one, which is unpacked into roms/ and `rom_path` pointed at it) and
+// checks by SHA-1 that it is `game`'s supported release. Returns 0, or one of
+// the exit codes above after printing why. `rom_sha1`, when given, gets the
+// ROM's SHA-1 (lower-case hex).
 int hyperbolic_check_game(std::string& rom_path, const std::string& exe_dir,
                           const HbGame& game, std::string* rom_sha1 = nullptr);
 
-// The player's BIOS: game.toml's [bios] path, else the one they picked
-// (bios.cfg). Empty when there is none yet.
+// The player's BIOS, if they have one: bios/gba_bios.bin, else the one they
+// picked (bios.cfg). Empty when there is none; the games run without it.
 std::string hyperbolic_find_bios(const std::string& exe_dir);
 
 // SHA-1 of a file (lower-case hex), empty when it can't be read.
