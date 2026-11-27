@@ -312,6 +312,9 @@ private:
         // The play cursor, counted like the mixed samples: what was mixed
         // before this call plus the n played since, minus one lap.
         const double now = static_cast<double>(mixed_total_) + n - kRing;
+        if (dump_ && refills_ % 10 == 0 && refills_ < 1500)
+            std::fprintf(stderr, "WF pll #%llu n=%u now-play=%.1f render_calls=%llu\n", refills_, n,
+                         now - play_g_, render_calls_);
         if (!anchored_ || std::fabs(play_g_ - now) > 96.0) {
             if (anchored_) ++reanchors_;
             play_g_ = now;
