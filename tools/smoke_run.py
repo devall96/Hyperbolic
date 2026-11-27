@@ -40,6 +40,9 @@ def main():
     ap.add_argument("--script")
     ap.add_argument("--out")
     ap.add_argument("--size", default="480x320")
+    ap.add_argument("--enable", action="append", default=[], metavar="PACKAGE/FEATURE",
+                    help="switch a mod feature on for this run (mods/state.toml is put back after)")
+    ap.add_argument("--cols", type=int, default=6, help="columns in the contact sheet")
     ap.add_argument("extra", nargs="*", help="more arguments for Hyperbolic (after --)")
     args = ap.parse_args()
 
@@ -61,8 +64,26 @@ def main():
            "--capture-from", str(args.every), "--capture-to", str(args.frames),
            "--capture-every", str(args.every), "--capture-format", "png",
            "--input-script", script, "--exit-at-frame", str(args.frames)] + args.extra
-    with open(os.path.join(out, "run.log"), "w") as log:
-        code = subprocess.call(cmd, stdout=log, stderr=subprocess.STDOUT)
+    state = os.path.join(os.path.dirname(os.path.abspath(args.exe)), "mods", "state.toml")
+    saved = open(state).read() if os.path.exists(state) else None
+    if args.enable:
+        text = "format_version = 1\n"
+        for item in args.enable:
+            package, feature = item.split("/")
+            text += '\n[[feature]]\npackage_id = "%s"\nid = "%s"\nenabled = true\n' % (package, feature)
+        os.makedirs(os.path.dirname(state), exist_ok=True)
+        with open(state, "w", newline="\n") as f:
+            f.write(text)
+    try:
+        with open(os.path.join(out, "run.log"), "w") as log:
+            code = subprocess.call(cmd, stdout=log, stderr=subprocess.STDOUT)
+    finally:
+        if args.enable:
+            if saved is None:
+                os.remove(state)
+            else:
+                with open(state, "w", newline="\n") as f:
+                    f.write(saved)
     text = open(os.path.join(out, "run.log"), errors="replace").read()
     for line in text.splitlines():
         if any(k in line for k in ("bios_backend", "self_heal_coverage", "session_health",
@@ -77,13 +98,16 @@ def main():
         return code
     frames = sorted(glob.glob(os.path.join(out, "frame_*.png")))
     if frames:
-        cols = 6
+        cols = args.cols
         rows = (len(frames) + cols - 1) // cols
-        sheet = Image.new("RGB", (cols * 244, rows * 176), "black")
+        w0, h0 = Image.open(frames[0]).size
+        tw = 1440 // cols - 4
+        th = tw * h0 // w0
+        sheet = Image.new("RGB", (cols * (tw + 4), rows * (th + 16)), "black")
         draw = ImageDraw.Draw(sheet)
         for i, f in enumerate(frames):
-            im = Image.open(f).convert("RGB").resize((240, 160))
-            x, y = (i % cols) * 244, (i // cols) * 176
+            im = Image.open(f).convert("RGB").resize((tw, th))
+            x, y = (i % cols) * (tw + 4), (i // cols) * (th + 16)
             sheet.paste(im, (x, y + 14))
             draw.text((x + 2, y), os.path.basename(f)[6:12], fill="white")
         sheet.save(os.path.join(out, "sheet.png"))

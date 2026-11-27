@@ -186,18 +186,27 @@ extern "C" int legacy_tilemap_provider(
 
 extern "C" int legacy_hud_obj_x_provider(
     int oam_index, std::uint16_t attr0, std::uint16_t attr1,
-    std::uint16_t, int* out_x) {
+    std::uint16_t attr2, int* out_x) {
     gba::GbaBus* bus = active_bus();
     if (!out_x || !g_ws_active || !is_overworld(bus)) return 0;
 
     const int x = attr1 & 0x1FFu;
     const int y = attr0 & 0xFFu;
 
-    // Gameplay reserves OAM 0..3 for the health/energy group at top-left.
+    // The health/energy group at top-left is four pieces at Y=8 and X=8, 24,
+    // 40 and 72, priority 1, palettes 14/15. In play they are OAM 0..3.
+    // During dialogue the speaker's portrait (palette 7, priority 0, at 16,24)
+    // takes OAM 0 and the group moves to 1..4 with other tiles, so the group
+    // is recognised by its pieces, not by its slots. (Hyperbolic change: the
+    // original rule, OAM 0..3 with X<96 and Y<32, pulled the portrait to the
+    // screen edge and left the group's last piece behind.)
     // Other slots belong to world actors and props; in particular Bulma uses
     // the high-numbered slots near native X=216 and must remain camera-relative.
-    // Position guards make the rule fail closed if a cutscene reuses 0..3.
-    if (oam_index >= 0 && oam_index <= 3 && x < 96 && y < 32) {
+    const unsigned priority = (attr2 >> 10) & 3u;
+    const unsigned palette = attr2 >> 12;
+    const bool hud_piece = oam_index >= 0 && oam_index <= 4 && y == 8 &&
+        (x == 8 || x == 24 || x == 40 || x == 72) && priority == 1u && palette >= 14u;
+    if (hud_piece) {
         *out_x = x - static_cast<int>(g_ws_extra_left);
         return 1;
     }
