@@ -81,3 +81,26 @@ Each game is compared with `tools\perf\baseline_<game>.json` and the run fails w
 or there are more long frames. `-SaveBaseline` replaces the baselines. `-Standalone -Exe <exe> -StandaloneDir <dir>
 -Rom <rom> -Bios <bios>` runs one game's route on a standalone port; `tools\perf\build_standalone.sh` builds mstan's
 three from source.
+
+## Widescreen and enhanced audio
+
+The same suite, later the same day, with each feature switched on, compared with the baselines above.
+
+**Adaptive widescreen** (`-Widescreen`, 288 pixels wide): all twelve runs pass. No frame over 19 ms in The Legacy of
+Goku II or Buu's Fury; The Legacy of Goku keeps its two start-up frames. In Buu's Fury's overworld the game's own
+work per frame goes from about 1.5 ms to about 4.9 ms.
+
+**Enhanced audio** (on by default; the final version with cleaned samples and sinc interpolation): it adds 0.15 to
+0.2 ms of game time per frame in each game.
+
+| Game | Runs passing | 1% low | 0.1% low | Over 25 ms |
+| --- | --- | ---: | ---: | --- |
+| The Legacy of Goku | 4 of 4 | 55.8 | 42.1 | 2 (the start-up frames) |
+| The Legacy of Goku II | 4 of 4 | 57.8 | 56.9 | 0 |
+| Buu's Fury | 7 of 8 | 57.8 | 57.0 | 0, except one run |
+
+One Buu's Fury run had two stalls of about 100 ms, four seconds apart, in the overworld (frames 8254 and 8474), with
+the time in the game step, which normally takes under 2 ms there. It did not repeat in the three other runs of that
+suite or in four more runs afterwards. Audio clips were being played on the PC during that run; the cause is not
+established. An earlier, similar one-off in The Legacy of Goku II (13 frames over 25 ms in one run, while other
+work was running on the PC) did not repeat in eight later runs either.
