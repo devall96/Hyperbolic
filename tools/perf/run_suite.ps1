@@ -16,6 +16,8 @@ suite when a hitch does not repeat.
 
   powershell -NoProfile -ExecutionPolicy Bypass -File tools\perf\run_suite.ps1 -Game buu [-Label name] [-SaveBaseline]
   ... -Game all                       all three games
+  ... -Game all -Widescreen           with each game's adaptive widescreen switched on
+                                      (mods\state.toml is put back afterwards)
   ... -Game buu -Standalone -Exe <path to a standalone port's exe>
                                       the same route on one of mstan's standalone
                                       builds (run from the exe's folder with game.toml)
@@ -31,6 +33,7 @@ param(
     [string]$Rom,                    # -Standalone: the ROM (the port's own roms\ path otherwise)
     [string]$Bios,                   # -Standalone: the BIOS (the port's own bios path otherwise)
     [int]$Repeats = 2,
+    [switch]$Widescreen,             # switch the game's adaptive widescreen on for the runs
     [switch]$SaveBaseline,
     [switch]$NoBaseline
 )
@@ -52,6 +55,15 @@ foreach ($g in $games) {
     $segments = (python -I (Join-Path $PSScriptRoot 'make_trace.py') --game $g --print-segments)
     $work = if ($Standalone) { if ($StandaloneDir) { $StandaloneDir } else { $exeDir } } else { $exeDir }
     $cache = Join-Path $work 'recomp_cache'
+
+    # -Widescreen: enable the game's adaptive view for these runs only.
+    $modState = Join-Path $work 'mods\state.toml'
+    $savedState = if (Test-Path $modState) { [IO.File]::ReadAllText($modState) } else { $null }
+    if ($Widescreen) {
+        $package = @{ buu = 'dragon-ball-z-buus-fury'; log2 = 'dragon-ball-z-legacy-of-goku-ii'; log = 'dragon-ball-z-legacy-of-goku' }[$g]
+        New-Item -ItemType Directory -Force (Split-Path $modState) | Out-Null
+        [IO.File]::WriteAllText($modState, "format_version = 1`n`n[[feature]]`npackage_id = `"$package.enhancement.adaptive-view`"`nid = `"adaptive-view`"`nenabled = true`n")
+    }
 
     $csvs = @()
     try {
@@ -82,6 +94,10 @@ foreach ($g in $games) {
         foreach ($v in 'GBARECOMP_FRAME_PHASE', 'GBARECOMP_PRESENT_CADENCE', 'GBARECOMP_PRESENT_CADENCE_DUMP',
                        'GBARECOMP_INPUT_REPLAY', 'GBARECOMP_DIAGNOSTICS') {
             Remove-Item "Env:$v" -ErrorAction SilentlyContinue
+        }
+        if ($Widescreen) {
+            if ($null -eq $savedState) { Remove-Item $modState -ErrorAction SilentlyContinue }
+            else { [IO.File]::WriteAllText($modState, $savedState) }
         }
     }
 
