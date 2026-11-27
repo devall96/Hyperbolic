@@ -1,0 +1,415 @@
+// Hyperbolic: one program, three games.
+//
+//   Hyperbolic                    the picker; it starts the chosen game as a
+//                                 second Hyperbolic process and comes back when
+//                                 that game is closed
+//   Hyperbolic --play <id>        one game: its launcher page, then the game
+//   Hyperbolic --game <rom>       straight into whichever game that ROM is
+//                                 (identified by SHA-1), with the saved settings
+//   Hyperbolic --prepare --game <rom>   build that game's code, no window
+//
+// Each game runs in its own process, and its recompiled code is a module built
+// on the player's PC from their own ROM (src/game_build.h): the three games are
+// never linked into one program, and Hyperbolic itself carries none of them.
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "build_screen.h"
+#include "game_build.h"
+#include "game_module.h"
+#include "games.h"
+#include "launch_checks.h"
+#include "picker.h"
+#include "runtime.h"
+
+#if defined(GBAGAME_RECOMP_UI)
+#include "game_launcher_boot.h"
+#endif
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+extern char** environ;
+#endif
+
+namespace fs = std::filesystem;
+
+namespace {
+
+void print_usage() {
+    std::printf("Hyperbolic [--play <game>] [--game <rom>] [--no-launcher] [--bios <path>]\n"
+                "  (no arguments)   the game picker\n"
+                "  --play <game>    one game: log, log2 or buu\n"
+                "  --game <rom>     start straight into the game this ROM belongs to\n"
+                "  --prepare --game <rom>   build the game from this ROM without a window,\n"
+                "                   printing progress lines, and exit\n"
+                "  --list-games     print the supported games and their ROM SHA-1s\n");
+}
+
+// Removes "<flag> <value>" or "<flag>=<value>" from args and returns the value.
+std::string take_value_arg(std::vector<std::string>& args, const char* flag) {
+    const std::string eq = std::string(flag) + "=";
+    for (size_t i = 1; i < args.size(); ++i) {
+        if (args[i] == flag && i + 1 < args.size()) {
+            std::string value = args[i + 1];
+            args.erase(args.begin() + static_cast<std::ptrdiff_t>(i),
+                       args.begin() + static_cast<std::ptrdiff_t>(i + 2));
+            return value;
+        }
+        if (args[i].rfind(eq, 0) == 0) {
+            std::string value = args[i].substr(eq.size());
+            args.erase(args.begin() + static_cast<std::ptrdiff_t>(i));
+            return value;
+        }
+    }
+    return {};
+}
+
+bool take_flag(std::vector<std::string>& args, const char* flag) {
+    for (size_t i = 1; i < args.size(); ++i) {
+        if (args[i] == flag) {
+            args.erase(args.begin() + static_cast<std::ptrdiff_t>(i));
+            return true;
+        }
+    }
+    return false;
+}
+
+bool has_arg(const std::vector<std::string>& args, const char* prefix) {
+    for (size_t i = 1; i < args.size(); ++i)
+        if (args[i].rfind(prefix, 0) == 0) return true;
+    return false;
+}
+
+std::string path_string(const fs::path& p) {
+    const auto u8 = p.u8string();
+    return std::string(u8.begin(), u8.end());
+}
+
+// This program's own path and folder.
+std::string self_path(const char* argv0) {
+#if defined(_WIN32)
+    wchar_t buf[32768];
+    const DWORD n = GetModuleFileNameW(nullptr, buf, 32768);
+    if (n > 0 && n < 32768) return path_string(fs::path(std::wstring(buf, n)));
+#else
+    std::error_code ec;
+    const fs::path exe = fs::read_symlink("/proc/self/exe", ec);
+    if (!ec) return path_string(exe);
+#endif
+    std::error_code ec2;
+    return path_string(fs::absolute(argv0 ? argv0 : "Hyperbolic", ec2));
+}
+
+// Starts this program again with `args` and waits for it. Returns its exit
+// code, or -1 when it could not start.
+int run_self(const std::string& exe, const std::vector<std::string>& args) {
+#if defined(_WIN32)
+    std::wstring cmd = L"\"" + fs::u8path(exe).wstring() + L"\"";
+    for (const auto& a : args) {
+        // Arguments here are ids and flags Hyperbolic made itself: no quotes inside.
+        cmd += L" \"" + fs::u8path(a).wstring() + L"\"";
+    }
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    std::vector<wchar_t> buf(cmd.begin(), cmd.end());
+    buf.push_back(0);
+    if (!CreateProcessW(nullptr, buf.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr, &si, &pi))
+        return -1;
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD code = 1;
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return static_cast<int>(code);
+#else
+    std::vector<char*> argv;
+    argv.push_back(const_cast<char*>(exe.c_str()));
+    for (const auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
+    argv.push_back(nullptr);
+    pid_t pid = 0;
+    if (posix_spawn(&pid, exe.c_str(), nullptr, nullptr, argv.data(), environ) != 0) return -1;
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR) return -1;
+    }
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+#endif
+}
+
+// ---- building and loading a game's module -----------------------------------
+
+struct NativeCodeContext {
+    std::string exe_dir;
+    const HbGame* game = nullptr;
+};
+
+// Called by the runtime once the ROM is verified. The three games run on the
+// runtime's BIOS replacements (their configs say [bios] hle = true, as in
+// mstan's ports), so only the cart module is built; a BIOS, when the player
+// has one, is used as data only.
+int prepare_native_code(const char* rom_path, const char* rom_sha1, const char* /*bios_path*/,
+                        const char* /*bios_sha1*/, void* user) {
+    const auto* ctx = static_cast<const NativeCodeContext*>(user);
+    const HbBuildPaths paths = hb_build_paths(ctx->exe_dir, ctx->game->id);
+    if (!hb_module_current(paths, HbModule::Cart, rom_sha1)) {
+        if (!hb_build_kit_present(paths)) {
+            std::fprintf(stderr, "[hyperbolic] the game kit is missing from %s; reinstall "
+                                 "Hyperbolic (exit %d)\n", paths.kit_dir.c_str(), kExitKitMissing);
+            return kExitKitMissing;
+        }
+        const std::string rom = rom_path, sha = rom_sha1;
+        auto job = [&](const HbProgress& progress, std::string* error) {
+            return hb_build_module(paths, HbModule::Cart, rom, sha, progress, error);
+        };
+        std::string error;
+        if (!hb_run_build_screen(job, ctx->game->title, paths.out_dir + "/build.log", &error)) {
+            if (error.empty()) return kExitBuildClosed;
+            std::fprintf(stderr, "[hyperbolic] building %s failed: %s (exit %d)\n",
+                         ctx->game->title, error.c_str(), kExitBuildFailed);
+            return kExitBuildFailed;
+        }
+    }
+    std::string error;
+    if (!gbarecomp::load_game_module(hb_module_path(paths, HbModule::Cart),
+                                     gbarecomp::GameModuleKind::Cart, rom_sha1, &error)) {
+        std::fprintf(stderr, "[hyperbolic] %s (exit %d)\n", error.c_str(), kExitBuildFailed);
+        return kExitBuildFailed;
+    }
+    return 0;
+}
+
+// --prepare --game <rom>: builds the game from the ROM without a window. Prints
+// "progress <0..1> <text>" lines and exits 0, or with a code from launch_checks.h.
+int run_prepare(std::string rom, const HbGame& game, const std::string& exe_dir) {
+    std::string rom_sha1;
+    if (const int code = hyperbolic_check_game(rom, exe_dir, game, &rom_sha1)) return code;
+    const HbBuildPaths paths = hb_build_paths(exe_dir, game.id);
+    if (!hb_build_kit_present(paths)) {
+        std::fprintf(stderr, "[hyperbolic] the game kit is missing from %s (exit %d)\n",
+                     paths.kit_dir.c_str(), kExitKitMissing);
+        return kExitKitMissing;
+    }
+    if (!hb_module_current(paths, HbModule::Cart, rom_sha1)) {
+        std::string error;
+        auto line = [](float f, const std::string& text) {
+            std::printf("progress %.3f %s\n", f, text.c_str());
+            std::fflush(stdout);
+        };
+        if (!hb_build_module(paths, HbModule::Cart, rom, rom_sha1, line, &error)) {
+            std::fprintf(stderr, "[hyperbolic] building %s failed: %s (exit %d)\n", game.title,
+                         error.c_str(), kExitBuildFailed);
+            return kExitBuildFailed;
+        }
+    }
+    std::printf("progress 1 Ready\n");
+    return 0;
+}
+
+// --kit-selftest: builds and loads a stand-in module with the game kit, no ROM
+// needed (CI, and a first check for a player whose build fails).
+extern "C" int runtime_has_static_entry(uint32_t pc, int thumb);
+int run_kit_selftest(const std::string& exe_dir) {
+    const HbBuildPaths paths = hb_build_paths(exe_dir, "selftest");
+    if (!hb_build_kit_present(paths)) {
+        std::fprintf(stderr, "kit-selftest: the game kit is missing from %s\n", paths.kit_dir.c_str());
+        return kExitKitMissing;
+    }
+    std::string error;
+    const std::string module = hb_kit_selftest(paths, &error);
+    if (module.empty()) {
+        std::fprintf(stderr, "kit-selftest: build failed: %s\n", error.c_str());
+        return kExitBuildFailed;
+    }
+    if (!gbarecomp::load_game_module(module, gbarecomp::GameModuleKind::Cart, "selftest", &error) ||
+        !runtime_has_static_entry(0x08000000u, 0)) {
+        std::fprintf(stderr, "kit-selftest: load failed: %s\n", error.c_str());
+        return kExitBuildFailed;
+    }
+    std::printf("kit-selftest: ok (%s)\n", module.c_str());
+    return 0;
+}
+
+// ---- one game ---------------------------------------------------------------
+
+// Runs `game`. `args` is the command line without Hyperbolic's own flags;
+// `game_rom`, when set, is a ROM to start straight into (no launcher page).
+int run_one_game(const HbGame& game, std::vector<std::string> args, std::string game_rom,
+                 const std::string& exe_dir) {
+    // Everything below is relative to Hyperbolic's folder: games/, saves/, mods/.
+    std::error_code ec;
+    fs::current_path(fs::u8path(exe_dir), ec);
+
+    static std::string config, save, states, rom_cfg;
+    config = hb_game_config(game);
+    save = hb_game_save(game);
+    states = hb_game_states(game);
+    rom_cfg = hb_game_rom_cfg(game);
+
+    gbarecomp::RunOptions opts;
+    opts.builtin_game_name = game.title;
+    opts.builtin_rom_sha1 = game.sha1;
+    opts.builtin_rom_crc32 = game.crc32;
+    opts.mod_game_id = game.mod_game_id;
+    opts.launcher_region = "USA";
+    opts.launcher_game_version = GBARECOMP_GAME_VERSION;
+    opts.launcher_game_config = config.c_str();
+    opts.launcher_save_path = save.c_str();
+    // Settings, controls and the BIOS choice are shared by the three games
+    // (config.ini, keybinds.ini, bios.cfg); each game remembers its own ROM.
+    opts.launcher_rom_cache_filename = rom_cfg.c_str();
+
+    // Hyperbolic's colours: deep indigo with an orange accent (src/picker.cpp).
+    opts.ui_theme =
+        "gba"
+        ";background=#0B0B1A;background2=#15152B"
+        ";panel=#15152B;panel_hovered=#1E1E3C"
+        ";control=#22223F;control_hovered=#2E2E55;border=#3A3A66"
+        ";accent=#FF8A1F;accent_dim=#C7650F;accent_text=#0B0B1A;accent2=#FFD23F"
+        ";text=#F2EEE6;text_muted=#9A96B0;good=#7BE0B0;warn=#F0A070"
+        ";focus_ring=#FFD23F;scanlines=0"
+        ";row_height=52;font_body=20;font_title=40;font_small=14";
+
+    opts.desktop_entry_id = "hyperbolic";
+    opts.desktop_entry_name = "Hyperbolic";
+    opts.desktop_entry_comment = "Three Game Boy Advance action RPGs, recompiled for PC";
+    opts.desktop_entry_icon_ico = "assets/img/icon.ico";
+    opts.desktop_entry_icon_png = "assets/img/icon.png";
+
+    opts.launcher_expose_widescreen = false;
+    opts.launcher_expose_adaptive_view = false;
+    opts.freely_resizable_window = true;
+    opts.ambient_bars_default = true;
+    opts.expose_assist_tools = true;
+    opts.rewind_history_seconds = 30;
+    opts.rewind_capture_interval_frames = 15;
+    opts.launcher_expose_sharp_filter = true;
+    opts.launcher_default_sharp_filter = false;
+    opts.launcher_expose_affine_filter = true;
+    opts.launcher_default_affine_filter = false;
+    if (game.configure) game.configure(opts);
+
+    static NativeCodeContext native_ctx;
+    native_ctx.exe_dir = exe_dir;
+    native_ctx.game = &game;
+    opts.prepare_native_code = prepare_native_code;
+    opts.prepare_native_code_user = &native_ctx;
+
+    if (!game_rom.empty()) {
+        if (!has_arg(args, "--launcher") && !has_arg(args, "--no-launcher"))
+            args.insert(args.begin() + 1, "--no-launcher");
+        const char* mode = std::getenv("RECOMPLAUNCHER_MODE");
+        if (mode && std::strcmp(mode, "bigpicture") == 0 && !has_arg(args, "--fullscreen") &&
+            !has_arg(args, "--window"))
+            args.insert(args.begin() + 1, "--fullscreen=1");
+        if (const int code = hyperbolic_check_game(game_rom, exe_dir, game)) return code;
+        hb_remember_rom(exe_dir, game.id, game_rom);
+    }
+
+    // The game's config, unless the command line names another.
+    bool has_config = false;
+    for (size_t i = 1; i < args.size(); ++i) {
+        const std::string& a = args[i];
+        if (a.size() > 5 && a.compare(a.size() - 5, 5, ".toml") == 0 && a[0] != '-') has_config = true;
+    }
+    if (!has_config) args.push_back(config);
+
+#if defined(GBAGAME_RECOMP_UI)
+    if (game_launcher_preboot(args, opts)) return 0;  // the player closed the launcher
+#endif
+    if (!game_rom.empty()) args.insert(args.end(), {"--rom", game_rom});
+    // One save folder per game: saves/<id>/<id>.sav and saves/<id>/states.
+    if (!has_arg(args, "--state-dir")) {
+        fs::create_directories(fs::u8path(states), ec);
+        args.insert(args.begin() + 1, {"--state-dir", states});
+    }
+    std::vector<char*> av;
+    av.reserve(args.size());
+    for (auto& arg : args) av.push_back(arg.data());
+    return gbarecomp::run_game(static_cast<int>(av.size()), av.data(), opts);
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    std::vector<std::string> args(argv, argv + argc);
+    if (has_arg(args, "--help") || has_arg(args, "-h")) {
+        print_usage();
+        return 0;
+    }
+    const std::string exe = self_path(argc > 0 ? argv[0] : nullptr);
+    const std::string exe_dir = path_string(fs::u8path(exe).parent_path());
+
+    if (take_flag(args, "--list-games")) {
+        for (std::size_t i = 0; i < hb_game_count(); ++i) {
+            const HbGame& g = hb_games()[i];
+            std::printf("%-5s %s  %s  %s%s\n", g.id, g.game_code, g.sha1, g.title,
+                        g.playable ? "" : "  (not ready yet)");
+        }
+        return 0;
+    }
+    if (take_flag(args, "--kit-selftest")) return run_kit_selftest(exe_dir);
+
+    const bool prepare = take_flag(args, "--prepare");
+    std::string play_id = take_value_arg(args, "--play");
+    std::string game_rom = take_value_arg(args, "--game");
+
+    // --game <rom>: which game is it?
+    const HbGame* game = nullptr;
+    if (!play_id.empty()) {
+        game = hb_find_game(play_id);
+        if (!game) {
+            std::fprintf(stderr, "[hyperbolic] no game called '%s' (log, log2, buu)\n", play_id.c_str());
+            return 2;
+        }
+    } else if (!game_rom.empty()) {
+        const std::string sha = hyperbolic_file_sha1(game_rom);
+        game = hb_game_for_sha1(sha);
+        if (!game) {
+            std::fprintf(stderr, "[hyperbolic] %s isn't one of the supported ROMs; see "
+                                 "--list-games (exit %d)\n", game_rom.c_str(),
+                         sha.empty() ? kExitRomMissing : kExitWrongRom);
+            return sha.empty() ? kExitRomMissing : kExitWrongRom;
+        }
+    }
+
+    if (prepare) {
+        if (!game || game_rom.empty()) {
+            std::fprintf(stderr, "[hyperbolic] --prepare needs --game <rom> (exit %d)\n", kExitRomMissing);
+            return kExitRomMissing;
+        }
+        return run_prepare(game_rom, *game, exe_dir);  // progress lines go to stdout: no log file
+    }
+
+    if (game) {
+        if (!game->playable && !std::getenv("HYPERBOLIC_ALLOW_UNREADY")) {
+            std::fprintf(stderr, "[hyperbolic] %s isn't ready in this version\n", game->title);
+            return 2;
+        }
+        hyperbolic_start_log(exe_dir);
+        return run_one_game(*game, args, game_rom, exe_dir);
+    }
+
+    // The picker. Each game runs as its own process; the picker returns after.
+    std::string last;
+    for (;;) {
+        const std::string id = hb_run_picker(exe_dir, last);
+        if (id.empty()) return 0;
+        last = id;
+        const int code = run_self(exe, {"--play", id});
+        if (code < 0) {
+            std::fprintf(stderr, "[hyperbolic] could not start %s\n", id.c_str());
+            return 1;
+        }
+    }
+}
