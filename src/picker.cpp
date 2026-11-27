@@ -2,13 +2,20 @@
 // shapes and text: no game art, no logos.
 #include "picker.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <iterator>
 #include <cstdlib>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <vector>
 
+#include <atomic>
+#include <thread>
+
+#include "boxart.h"
 #include "game_build.h"
 #include "games.h"
 #include "launch_checks.h"
@@ -118,6 +125,44 @@ HbPick hb_run_picker(const std::string&, const std::string&) {
 #else
 
 namespace {
+
+// A game's art as a GL texture (the 24-bit TGA src/boxart.cpp writes).
+struct ArtTexture {
+    GLuint id = 0;
+    int w = 0, h = 0;
+};
+
+bool load_tga(const fs::path& path, ArtTexture& out) {
+    std::ifstream in(path, std::ios::binary);
+    std::vector<unsigned char> d((std::istreambuf_iterator<char>(in)), {});
+    if (d.size() < 18 || d[2] != 2 || d[16] != 24) return false;
+    const int w = d[12] | (d[13] << 8), h = d[14] | (d[15] << 8);
+    const std::size_t off = 18u + d[0];
+    if (w <= 0 || h <= 0 || d.size() < off + static_cast<std::size_t>(w) * h * 3) return false;
+    const bool top_down = (d[17] & 0x20) != 0;
+    std::vector<unsigned char> rgba(static_cast<std::size_t>(w) * h * 4);
+    for (int y = 0; y < h; ++y) {
+        const unsigned char* src = d.data() + off + static_cast<std::size_t>(top_down ? y : h - 1 - y) * w * 3;
+        unsigned char* dst = rgba.data() + static_cast<std::size_t>(y) * w * 4;
+        for (int x = 0; x < w; ++x) {
+            dst[x * 4 + 0] = src[x * 3 + 2];
+            dst[x * 4 + 1] = src[x * 3 + 1];
+            dst[x * 4 + 2] = src[x * 3 + 0];
+            dst[x * 4 + 3] = 255;
+        }
+    }
+    if (!out.id) glGenTextures(1, &out.id);
+    glBindTexture(GL_TEXTURE_2D, out.id);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F /* GL_CLAMP_TO_EDGE */);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+    out.w = w;
+    out.h = h;
+    return true;
+}
 
 ImU32 rgba(unsigned hex, float alpha = 1.0f) {
     return IM_COL32((hex >> 16) & 0xFF, (hex >> 8) & 0xFF, hex & 0xFF,
@@ -291,6 +336,25 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
     std::string notice;
     Uint32 notice_until = 0;
     bool done = false;
+
+    // Box art from the player's own ROMs: load what is there, and make what is
+    // missing in the background for the games that are already built (about a
+    // second each, no window). A card shows its mark until its art is ready.
+    std::vector<ArtTexture> art(cards.size());
+    std::vector<std::atomic<int>> art_made(cards.size());
+    for (std::size_t i = 0; i < cards.size(); ++i) {
+        art_made[i] = 0;
+        if (hb_boxart_present(exe_dir, *cards[i].game))
+            load_tga(fs::u8path(exe_dir) / hb_boxart_file(*cards[i].game), art[i]);
+    }
+    std::atomic<bool> art_stop{false};
+    std::thread art_worker([&]() {
+        for (std::size_t i = 0; i < cards.size() && !art_stop; ++i) {
+            if (cards[i].state != CardState::Ready || hb_boxart_present(exe_dir, *cards[i].game))
+                continue;
+            if (hb_make_boxart(exe_dir, *cards[i].game, cards[i].rom)) art_made[i] = 1;
+        }
+    });
     auto pick = [&](int index, bool settings) {
         const Card& c = cards[static_cast<std::size_t>(index)];
         if (c.state == CardState::ComingSoon) {
@@ -353,6 +417,10 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
             }
         }
 
+        for (std::size_t i = 0; i < cards.size(); ++i)
+            if (art_made[i].exchange(0))
+                load_tga(fs::u8path(exe_dir) / hb_boxart_file(*cards[i].game), art[i]);
+
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplSDL2_NewFrame();
         ImGui::NewFrame();
@@ -410,9 +478,21 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
                                         rgba(accent, dim ? 0.04f : 0.14f), rgba(th.background, 0.0f),
                                         rgba(th.background, 0.0f));
             dl->PushClipRect(a0, a1, true);
-            draw_hyperbola(dl, ImVec2((a0.x + a1.x) * 0.5f, (a0.y + a1.y) * 0.5f),
-                           (a1.y - a0.y) * 0.62f, rgba(accent, dim ? 0.35f : 1.0f),
-                           rgba(th.accent2, dim ? 0.10f : 0.45f), 4.0f);
+            const ArtTexture& tex = art[static_cast<std::size_t>(i)];
+            if (tex.id) {
+                // The game's own title screen, fitted inside the panel at 3:2.
+                const float pw = a1.x - a0.x, ph = a1.y - a0.y;
+                const float scale = std::min(pw / tex.w, ph / tex.h);
+                const float w2 = tex.w * scale * 0.5f, h2 = tex.h * scale * 0.5f;
+                const ImVec2 c((a0.x + a1.x) * 0.5f, (a0.y + a1.y) * 0.5f);
+                dl->AddImageRounded(static_cast<ImTextureID>(tex.id),
+                                    ImVec2(c.x - w2, c.y - h2), ImVec2(c.x + w2, c.y + h2),
+                                    ImVec2(0, 0), ImVec2(1, 1), rgba(0xFFFFFF, dim ? 0.5f : 1.0f), 6.0f);
+            } else {
+                draw_hyperbola(dl, ImVec2((a0.x + a1.x) * 0.5f, (a0.y + a1.y) * 0.5f),
+                               (a1.y - a0.y) * 0.62f, rgba(accent, dim ? 0.35f : 1.0f),
+                               rgba(th.accent2, dim ? 0.10f : 0.45f), 4.0f);
+            }
             dl->PopClipRect();
             if (on) dl->AddRect(p0, p1, rgba(th.focus_ring), 14.0f, 0, 3.0f);
 
@@ -490,6 +570,10 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
         }
     }
 
+    art_stop = true;
+    art_worker.join();
+    for (ArtTexture& t : art)
+        if (t.id) glDeleteTextures(1, &t.id);
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL2_Shutdown();
     ImGui::DestroyContext(ctx);

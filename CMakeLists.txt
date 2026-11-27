@@ -36,6 +36,7 @@ add_executable(Hyperbolic
     src/launch_checks.cpp
     src/game_build.cpp
     src/build_screen.cpp
+    src/boxart.cpp
     src/games/webfoot_audio.cpp
     # Game-side view code from mstan's ports (PolyForm Noncommercial; see
     # THIRD_PARTY_NOTICES.md). It reads the running game; none of it is made
