@@ -169,14 +169,18 @@ add_custom_command(TARGET Hyperbolic POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E rm -f "$<TARGET_FILE_DIR:Hyperbolic>/assets/img/brand_mark.tga"
     COMMENT "Staging the Hyperbolic icon and art")
 
-# Menu fonts: Fredoka, under the names the menus look for, with its licence.
-set(HYPERBOLIC_FONTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/Fredoka")
+# Menu fonts, under the names the menus look for, with their licences: Kanit for text and
+# Bangers for titles. They ship as files beside the program (nothing comes from the system),
+# so the same names work on Linux; keep the case exact.
+set(HYPERBOLIC_FONTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts")
 add_custom_command(TARGET Hyperbolic POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Hyperbolic>/assets/fonts/licenses"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${HYPERBOLIC_FONTS}/Fredoka-Medium.ttf" "$<TARGET_FILE_DIR:Hyperbolic>/assets/fonts/ui_body.ttf"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${HYPERBOLIC_FONTS}/Fredoka-SemiBold.ttf" "$<TARGET_FILE_DIR:Hyperbolic>/assets/fonts/ui_bold.ttf"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${HYPERBOLIC_FONTS}/Fredoka-SemiBold.ttf" "$<TARGET_FILE_DIR:Hyperbolic>/assets/fonts/ui_title.ttf"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${HYPERBOLIC_FONTS}/OFL.txt" "$<TARGET_FILE_DIR:Hyperbolic>/assets/fonts/licenses/Fredoka-OFL.txt"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${HYPERBOLIC_FONTS}/Kanit/Kanit-Regular.ttf" "$<TARGET_FILE_DIR:Hyperbolic>/assets/fonts/ui_body.ttf"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${HYPERBOLIC_FONTS}/Kanit/Kanit-SemiBold.ttf" "$<TARGET_FILE_DIR:Hyperbolic>/assets/fonts/ui_bold.ttf"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${HYPERBOLIC_FONTS}/Bangers/Bangers-Regular.ttf" "$<TARGET_FILE_DIR:Hyperbolic>/assets/fonts/ui_title.ttf"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${HYPERBOLIC_FONTS}/Kanit/OFL.txt" "$<TARGET_FILE_DIR:Hyperbolic>/assets/fonts/licenses/Kanit-OFL.txt"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${HYPERBOLIC_FONTS}/Bangers/OFL.txt" "$<TARGET_FILE_DIR:Hyperbolic>/assets/fonts/licenses/Bangers-OFL.txt"
+    COMMAND ${CMAKE_COMMAND} -E rm -f "$<TARGET_FILE_DIR:Hyperbolic>/assets/fonts/licenses/Fredoka-OFL.txt"
     COMMENT "Staging the menu fonts")
 
 # Runtime DLLs for a double-clickable build (MinGW + SDL2).

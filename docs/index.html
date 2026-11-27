@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hyperbolic</title>
+  <meta name="description" content="Three Game Boy Advance action RPGs on PC from one launcher: fan-made static recompilations with enhanced audio, filters, save states, rewind, widescreen and controller support. Bring your own ROMs and BIOS.">
+  <link rel="canonical" href="https://devall96.github.io/Hyperbolic/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Devall96">
+  <meta property="og:title" content="Hyperbolic">
+  <meta property="og:description" content="Three Game Boy Advance action RPGs on PC from one launcher, recompiled. Bring your own ROMs and BIOS.">
+  <meta property="og:url" content="https://devall96.github.io/Hyperbolic/">
+  <meta property="og:image" content="https://devall96.github.io/Hyperbolic/art/social-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Hyperbolic">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Hyperbolic">
+  <meta name="twitter:description" content="Three Game Boy Advance action RPGs on PC from one launcher, recompiled. Bring your own ROMs and BIOS.">
+  <meta name="twitter:image" content="https://devall96.github.io/Hyperbolic/art/social-card.png">
+  <link rel="icon" href="art/favicon.png" type="image/png">
+  <style>
+    @font-face { font-family: "Kanit"; src: url("fonts/Kanit-Regular.ttf") format("truetype"); font-weight: 400 500; font-display: swap; }
+    @font-face { font-family: "Kanit"; src: url("fonts/Kanit-SemiBold.ttf") format("truetype"); font-weight: 600 700; font-display: swap; }
+    @font-face { font-family: "Bangers"; src: url("fonts/Bangers-Regular.ttf") format("truetype"); font-weight: 400 700; font-display: swap; }
+    :root {
+      --bg: #0b0b1a; --panel: #15152b; --panel-2: #1e1e3c; --line: #2e2e55; --edge: #3a3a66;
+      --accent: #ff8a1f; --gold: #ffd23f; --text: #f2eee6; --soft: #c9c5d8; --faint: #9a96b0; --warn: #f0a070;
+      --log: #f8d830; --log2: #70d0f8; --buu: #f878b8;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      background: var(--bg); color: var(--text);
+      font: 17px/1.6 "Kanit", "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+    body::before {
+      content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background:
+        radial-gradient(ellipse at 20% -10%, rgba(255,138,31,.14), transparent 55%),
+        radial-gradient(ellipse at 90% 110%, rgba(112,208,248,.10), transparent 60%),
+        url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'><path d='M0 0L160 160M160 0L0 160' fill='none' stroke='%239a96b0' stroke-opacity='.045' stroke-width='2'/></svg>");
+    }
+    main { position: relative; z-index: 1; max-width: 1100px; margin: 0 auto; padding: 28px 16px 64px; }
+    a { color: var(--accent); }
+    header { display: flex; align-items: center; gap: 14px; margin-bottom: 30px; flex-wrap: wrap; }
+    header img { width: 48px; height: 48px; border-radius: 11px; }
+    header .name { font-family: "Bangers", "Kanit", sans-serif; font-weight: 400; letter-spacing: .04em; font-size: 30px; color: var(--text); line-height: 1; }
+    header .sub { color: var(--faint); font-size: 13px; }
+    header nav { margin-left: auto; display: flex; gap: 18px; font-size: 15px; }
+    header nav a { color: var(--soft); text-decoration: none; }
+    header nav a:hover { color: var(--text); }
+    .eyebrow { color: var(--gold); letter-spacing: .3em; font-size: 12px; font-weight: 600; }
+    h1 { font-family: "Bangers", "Kanit", sans-serif; font-weight: 400; letter-spacing: .03em; font-size: clamp(44px, 8vw, 78px); line-height: 1.05;
+         margin: 8px 0 14px; color: var(--text); text-shadow: 3px 3px 0 #05050f; }
+    h1 span { color: var(--accent); }
+    .lead { color: var(--soft); font-size: 19px; max-width: 780px; }
+    .downloads { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin: 26px 0 10px; }
+    .dl { display: block; text-decoration: none; color: var(--text); padding: 18px 20px; border-radius: 16px;
+          border: 2px solid var(--edge); background: rgba(21,21,43,.88); }
+    .dl:hover { border-color: var(--accent); box-shadow: 0 0 24px rgba(255,138,31,.25); }
+    .dl.primary { border-color: var(--accent); background: linear-gradient(180deg, rgba(255,138,31,.22), rgba(255,138,31,.06)); }
+    .dl .os { font-size: 12px; letter-spacing: .2em; color: var(--gold); font-weight: 600; }
+    .dl .file { font-size: 19px; font-weight: 600; margin: 4px 0 2px; word-break: break-all; }
+    .dl .meta { color: var(--faint); font-size: 14px; }
+    .release { color: var(--faint); font-size: 14px; }
+    .callout { border-left: 4px solid var(--warn); background: rgba(240,160,112,.08); border-radius: 0 12px 12px 0;
+               padding: 12px 16px; margin: 18px 0; }
+    .callout.green { border-color: var(--accent); background: rgba(255,138,31,.07); }
+    .callout b { color: var(--warn); }
+    .callout.green b { color: var(--accent); }
+    h2 { font-family: "Bangers", "Kanit", sans-serif; font-weight: 400; font-size: 38px; color: var(--gold); margin: 48px 0 6px; letter-spacing: .04em; }
+    .kicker { color: var(--faint); font-size: 12px; letter-spacing: .2em; font-weight: 600; margin: 0 0 14px; text-transform: uppercase; }
+    figure { margin: 0; }
+    .hero-shot img, .shots img { width: 100%; display: block; border-radius: 14px; border: 2px solid var(--line); image-rendering: auto; }
+    .hero-shot { margin: 22px 0 6px; }
+    .hero-shot img { border-color: var(--edge); box-shadow: 0 0 44px rgba(255,138,31,.14); }
+    figcaption { color: var(--faint); font-size: 14px; margin-top: 6px; }
+    .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 18px; }
+    .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+    .feature { border: 2px solid var(--line); background: rgba(21,21,43,.8); border-radius: 14px; padding: 14px 16px; }
+    .feature h3 { margin: 0 0 6px; font-size: 18px; color: var(--accent); font-weight: 600; }
+    .feature p { margin: 0; color: var(--soft); font-size: 15px; }
+    .games { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; margin-top: 22px; }
+    .game { border: 2px solid var(--line); border-top-width: 5px; background: rgba(21,21,43,.8); border-radius: 14px; padding: 14px 16px; }
+    .game.log { border-top-color: var(--log); } .game.log2 { border-top-color: var(--log2); } .game.buu { border-top-color: var(--buu); }
+    .game h3 { margin: 0 0 2px; font-size: 19px; font-weight: 600; }
+    .game .year { color: var(--faint); font-size: 13px; letter-spacing: .1em; }
+    .game p { margin: 8px 0 0; color: var(--soft); font-size: 15px; }
+    ol, ul { padding-left: 22px; color: var(--soft); }
+    ol b, ul b { color: var(--text); }
+    li { margin: 4px 0; }
+    .table-wrap { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: 15px; margin: 10px 0; }
+    td, th { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+    th { color: var(--gold); font-weight: 600; background: rgba(21,21,43,.7); }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    code { background: rgba(255,138,31,.12); padding: 1px 6px; border-radius: 6px; font-size: 14px; word-break: break-all; }
+    .ok { color: #7be0b0; } .part { color: var(--gold); } .no { color: var(--warn); }
+    details { border: 2px solid var(--line); background: rgba(21,21,43,.8); border-radius: 14px; padding: 12px 16px; margin: 10px 0; }
+    summary { cursor: pointer; font-weight: 600; color: var(--text); }
+    details p { color: var(--soft); margin: 8px 0 2px; }
+    footer { margin-top: 56px; color: var(--faint); font-size: 14px; border-top: 2px solid var(--line); padding-top: 16px; }
+    @media (max-width: 600px) { header nav { margin-left: 0; width: 100%; } }
+    .kofi-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; margin-top: 16px; width: 100%; }
+    .kofi-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 10px; background: #ff8a1f; color: #0b0b1a !important; font-weight: 600; font-size: 14px; text-decoration: none !important; transition: filter .15s ease, transform .15s ease; }
+    .kofi-btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .kofi-btn svg { width: 14px; height: 14px; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="art/icon.png" alt="">
+    <div><div class="name">Hyperbolic</div><div class="sub">Unofficial PC ports of three Game Boy Advance action RPGs, in one launcher</div></div>
+    <nav><a href="https://github.com/devall96/Hyperbolic">GitHub</a><a href="https://github.com/devall96/Hyperbolic/releases">Releases</a><a href="https://github.com/devall96/Hyperbolic/issues">Report a problem</a></nav>
+  </header>
+
+  <div class="eyebrow">STATIC RECOMPILATION · VERSION 0.1.0 · WINDOWS</div>
+  <h1>Three adventures, <span>one launcher</span></h1>
+  <p class="lead">Hyperbolic plays <i>Dragon Ball Z: The Legacy of Goku</i>, <i>The Legacy of Goku II</i> and <i>Buu's Fury</i> on your PC as native programs, each recompiled ahead of time from your own copy of the game. One launcher picks between them, and they share what a PC port should have: cleaner high-precision sound, sharp filters, a resolution choice, save states, rewind, widescreen, cheats and controller support.</p>
+
+  <div class="downloads">
+    <a class="dl primary" href="https://github.com/devall96/Hyperbolic/releases/download/v0.1.0/Hyperbolic-0.1.0-windows-x64.zip">
+      <div class="os">WINDOWS · 64-BIT</div>
+      <div class="file">Hyperbolic-0.1.0-windows-x64.zip</div>
+      <div class="meta">About 87 MB · unzip and run, no installer</div>
+    </a>
+    <a class="dl" href="https://github.com/devall96/Hyperbolic/releases">
+      <div class="os">EVERYTHING ELSE</div>
+      <div class="file">All releases and checksums</div>
+      <div class="meta">Release notes, SHA256SUMS.txt, BUILDINFO.json</div>
+    </a>
+  </div>
+  <p class="release">Windows only for now. A Linux and Steam Deck build is on the <a href="#roadmap">roadmap</a>. You can build it yourself from the <a href="https://github.com/devall96/Hyperbolic#building-it">source</a>.</p>
+
+  <div class="callout"><b>Bring your own ROMs and BIOS.</b> No game files are included, and none ever will be: the download holds no code, art or sound from any game, or from the BIOS. You need your own ROM of each game you want to play (USA releases) and a Game Boy Advance BIOS dumped from your own console. The first time you start a game, Hyperbolic builds it from your files on your PC with the recompiler and compiler it comes with (a minute or two, once). The pictures on the game cards are made from your ROMs there too.</div>
+  <div class="callout green"><b>Standing on Matthew Stanley's work.</b> <a href="https://github.com/mstan">mstan</a> wrote gbarecomp and recomp-ui, and made the working ports of all three games that Hyperbolic starts from: <a href="https://github.com/mstan/DragonBallZLegacyOfGokuRecomp">The Legacy of Goku</a>, <a href="https://github.com/mstan/DragonBallZLegacyofGokuIIRecomp">The Legacy of Goku II</a> and <a href="https://github.com/mstan/DragonBallZBuusFuryRecomp">Buu's Fury</a>. If you want one game, well tested and updated often, use his port.</div>
+  <div class="callout green"><b>Made with AI.</b> Hyperbolic's code, the art and this page were written or made by Claude, Anthropic's AI, through Claude Code. <a href="https://github.com/devall96">devall96</a> came up with it, directs it and tests every build, but no human reviews the code line by line. You run it at your own risk.</div>
+  <div class="callout green"><b>Not official.</b> A fan project, not affiliated with the games' owners or publishers, or with Nintendo, and for non-commercial use only.</div>
+
+  <figure class="hero-shot">
+    <img src="images/picker.png" alt="The Hyperbolic picker: three game cards, each in its own colours" loading="lazy">
+    <figcaption>The picker, here with Hyperbolic's own marks on the cards. On your PC each card shows that game's title screen, made from your ROM.</figcaption>
+  </figure>
+
+  <div class="games">
+    <div class="game log"><div class="year">2002</div><h3>The Legacy of Goku</h3><p>Starts and plays; the opening on the beach has been run through in tests.</p></div>
+    <div class="game log2"><div class="year">2003</div><h3>The Legacy of Goku II</h3><p>Starts and plays; the opening area has been run through in tests.</p></div>
+    <div class="game buu"><div class="year">2004</div><h3>Buu's Fury</h3><p>Starts and plays; the intro and Snake Way have been run through in tests.</p></div>
+  </div>
+
+  <h2>Testers wanted</h2>
+  <p class="kicker">One PC so far. Yours would make two.</p>
+  <p>Everything so far has run on one Windows 11 computer, and mostly through scripted test runs of each game's opening minutes. Nobody has played any of the three through on Hyperbolic. If you own the games and have an evening, a report, even "it worked fine", would help a great deal. Most useful:</p>
+  <ul>
+    <li><b>Playing further in:</b> real fights, later areas, saving and loading.</li>
+    <li><b>Controllers</b> of any kind: only the keyboard has been used.</li>
+    <li><b>The widescreen modes</b> (off by default), which upstream players have reported problems with.</li>
+    <li><b>Other PCs:</b> different graphics cards, laptops, older machines.</li>
+  </ul>
+
+  <h2>What it does</h2>
+  <div class="features">
+    <div class="feature"><h3>The real games</h3><p>Each one recompiled to native code ahead of time, running the real GBA BIOS from your own dump. No emulator core plays them.</p></div>
+    <div class="feature"><h3>One launcher</h3><p>Drop your ROMs and BIOS on the window; Hyperbolic works out which file is which. Settings and controls are shared by the three games.</p></div>
+    <div class="feature"><h3>Enhanced audio</h3><p>A new mixer for the games' sound engine, music and effects alike: floating point, clean resampling, smooth notes and cleaned-up samples instead of the console's 16 kHz 8-bit mix.</p></div>
+    <div class="feature"><h3>Sharp or smooth</h3><p>A resolution choice, integer scaling, sharp bilinear, scanlines, LCD grid and ghosting, and plain or GBA-screen colours.</p></div>
+    <div class="feature"><h3>Blurred side bars</h3><p>Wide or tall windows show a soft glow of the game around the picture. Plain black is one switch away.</p></div>
+    <div class="feature"><h3>Save states and rewind</h3><p>Save and load states, rewind 30 seconds, fast-forward, and pause when you switch windows.</p></div>
+    <div class="feature"><h3>Widescreen (experimental)</h3><p>mstan's adaptive widescreen for all three games, off by default: more of the world as the window widens.</p></div>
+    <div class="feature"><h3>Cheats</h3><p>Optional health and energy cheats for each game (and money in Buu's Fury), off by default.</p></div>
+    <div class="feature"><h3>Each game its own look</h3><p>The picker card, the settings page and the in-game menu take their colours from the game you're playing.</p></div>
+    <div class="feature"><h3>Private</h3><p>No accounts, no telemetry, no network use at all. Saves live in one folder per game next to the program.</p></div>
+  </div>
+
+  <h2>Screenshots</h2>
+  <p class="kicker">Hyperbolic's own screens. No game graphics on this page.</p>
+  <div class="shots">
+    <figure><img src="images/picker-setup.png" alt="The picker before a BIOS is added" loading="lazy"><figcaption>Set-up: the picker asks for your BIOS once. All three games use it.</figcaption></figure>
+    <figure><img src="images/menu-graphics.png" alt="The in-game menu's Graphics tab in The Legacy of Goku II's colours" loading="lazy"><figcaption>The in-game menu in The Legacy of Goku II's colours: every filter while you play.</figcaption></figure>
+    <figure><img src="images/menu-audio.png" alt="The in-game menu's Audio tab in Buu's Fury's colours" loading="lazy"><figcaption>Audio in Buu's Fury's colours: enhanced audio is one switch.</figcaption></figure>
+    <figure><img src="images/menu-system.png" alt="The in-game menu's System tab" loading="lazy"><figcaption>System: Back to Hyperbolic returns you to the picker.</figcaption></figure>
+    <figure><img src="images/menu-assist.png" alt="The in-game menu's Assist Tools tab" loading="lazy"><figcaption>Assist tools: save states, fast-forward and rewind.</figcaption></figure>
+    <figure><img src="images/handheld.png" alt="Hyperbolic's drawing of a handheld" loading="lazy"><figcaption>The handheld on the Controls page is Hyperbolic's own drawing.</figcaption></figure>
+  </div>
+
+  <h2>Where it's at</h2>
+  <p class="kicker">Started Fri 27 Nov 2026. All three games in play the same day.</p>
+  <div class="table-wrap">
+  <table>
+    <tr><th>Part</th><th>Status</th></tr>
+    <tr><td>Building each game from your ROM</td><td><span class="ok">Works</span>: about a minute the first time, then instant</td></tr>
+    <tr><td>Boot, menus, opening scenes, first area</td><td><span class="ok">Works</span> in all three, checked by scripted runs with no interpreted code and no missed functions</td></tr>
+    <tr><td>The rest of each game</td><td><span class="no">Not played</span> on Hyperbolic yet. Help wanted.</td></tr>
+    <tr><td>Enhanced audio</td><td><span class="ok">Works</span> in all three; matches the game's own mix note for note in tests</td></tr>
+    <tr><td>Saves, save states, rewind</td><td><span class="part">Built in, not exercised</span></td></tr>
+    <tr><td>Controllers</td><td><span class="part">Built in, not tested</span></td></tr>
+    <tr><td>Widescreen</td><td><span class="part">Experimental</span>, off by default</td></tr>
+    <tr><td>Linux and Steam Deck</td><td><span class="no">Not built yet</span></td></tr>
+  </table>
+  </div>
+  <p>Frame times, measured over every presented frame of each game's opening route (four real-time runs each, one PC). The target is 16.7 ms.</p>
+  <div class="table-wrap">
+  <table>
+    <tr><th>Game</th><th>1% low</th><th>0.1% low</th><th>Longest frame</th><th>Frames over 25 ms</th></tr>
+    <tr><td>The Legacy of Goku</td><td class="num">55.8 fps</td><td class="num">42.1 fps</td><td class="num">50.6 ms</td><td class="num">2, at start-up</td></tr>
+    <tr><td>The Legacy of Goku II</td><td class="num">57.8 fps</td><td class="num">56.9 fps</td><td class="num">17.8 ms</td><td class="num">0</td></tr>
+    <tr><td>Buu's Fury</td><td class="num">57.8 fps</td><td class="num">57.0 fps</td><td class="num">18.0 ms</td><td class="num">0</td></tr>
+  </table>
+  </div>
+  <p class="release">With enhanced audio on. On the real BIOS, six of eight Buu's Fury runs matched its row; two runs each had a burst of stalls (0.1 to 0.5 s) during the opening scenes, cause not yet found. The full method and numbers are in <a href="https://github.com/devall96/Hyperbolic/blob/main/docs/PERFORMANCE.md">PERFORMANCE.md</a>.</p>
+
+  <h2>Known issues</h2>
+  <p class="kicker">What release 0.1 doesn't get right yet.</p>
+  <ul>
+    <li><b>Only the opening of each game</b> has been run. Later areas, bosses and endings are untested.</li>
+    <li><b>Buu's Fury</b> stalled for a fraction of a second, a few times, during the opening scenes in two of eight timed runs. The cause is not known yet.</li>
+    <li><b>The Legacy of Goku</b> holds one picture for 50 ms once at start-up, between logos, and one for 33 ms as the title appears.</li>
+    <li><b>Widescreen</b> is mstan's and has open reports upstream: dialogue text cut off at the top in Buu's Fury, and stalls entering areas in The Legacy of Goku II. Neither showed up in the scenes tested here, so neither is confirmed fixed.</li>
+    <li><b>Cheats can change your save.</b> Try them on a save you don't mind losing.</li>
+    <li><b>Windows only</b>, and only the USA releases of the three games.</li>
+  </ul>
+
+  <h2>Getting started</h2>
+  <ol>
+    <li><b>Download</b> the zip above and unzip it anywhere you can write to (not <i>Program Files</i>).</li>
+    <li><b>Run Hyperbolic.exe</b> and drop your BIOS and your <code>.gba</code> files on the window (or put the BIOS in <code>bios\gba_bios.bin</code> and the ROMs in the <code>roms</code> folder). Hyperbolic works out which file is which.</li>
+    <li><b>Choose a game</b> and press <b>Enter</b>. The first time, Hyperbolic builds that game from your ROM behind a progress window; after that it starts straight away. <b>Tab</b> opens the game's settings, controls and mods. In game, <b>Esc</b> opens the menu (on a pad: click a stick, or Select + Start).</li>
+  </ol>
+  <div class="table-wrap">
+  <table>
+    <tr><th>File</th><th>Version</th><th>SHA-1</th></tr>
+    <tr><td>ROM</td><td>Dragon Ball Z - The Legacy of Goku (USA), <code>ALGE</code></td><td><code>a3c8c76742f11fc6a3f6e3fcca20992458cac0b5</code></td></tr>
+    <tr><td>ROM</td><td>Dragon Ball Z - The Legacy of Goku II (USA), <code>ALFE</code></td><td><code>18e0715dec419f3501c301511530d2edcd590f8b</code></td></tr>
+    <tr><td>ROM</td><td>Dragon Ball Z - Buu's Fury (USA), <code>BG3E</code></td><td><code>f1c4b07554d2a3b1ad2f325307051e775ce68087</code></td></tr>
+    <tr><td>BIOS</td><td>Game Boy Advance BIOS</td><td><code>300c20df6731a33952ded8c436f7f186d25d3492</code></td></tr>
+  </table>
+  </div>
+
+  <h2 id="roadmap">Roadmap</h2>
+  <p class="kicker">Roughly in order.</p>
+  <ul>
+    <li><b>Playthroughs</b> of all three games, fixing whatever breaks. Testers help most here.</li>
+    <li><b>Widescreen that can be on by default:</b> reproduce the upstream reports and fix them.</li>
+    <li><b>Linux and Steam Deck</b> builds.</li>
+    <li><b>The launcher in one piece:</b> settings, controls and mods inside the picker instead of a second page per game.</li>
+    <li><b>The last long frames</b> at The Legacy of Goku's start-up.</li>
+  </ul>
+
+  <h2>How it was made</h2>
+  <p class="kicker">From three ports to one launcher.</p>
+  <p>mstan had already ported all three games with gbarecomp, as three separate programs. Hyperbolic takes each port's function map, fixes and widescreen code, with credit, and runs them from one program. Each game's code is a separate module built on your PC, so the three are never linked together and nothing from a game is in the download.</p>
+  <ul>
+    <li><b>The engine:</b> his newer gbarecomp was merged into the branch TempleFrog runs on, which builds games from the player's ROM.</li>
+    <li><b>Frame pacing:</b> measuring every frame showed pictures held for 33 ms at scene loads, in his builds too. The cause was in the shared engine and is fixed here.</li>
+    <li><b>Sound:</b> the games use their developer's own sound engine, in two versions. Its mixer was read from the games' code, and a new one plays the same notes at full quality. A self-check rebuilds the game's exact mix from those notes and compares every sample.</li>
+    <li><b>No game data:</b> every package is checked against the three ROMs and the BIOS, byte slice by byte slice, and against a list of the only files it may contain.</li>
+  </ul>
+
+  <h2>FAQ</h2>
+  <details><summary>Why isn't it called after the games?</summary><p>Because it isn't theirs. Hyperbolic is a fan project with its own name and art; the page says which games it plays and nothing here uses their logos or graphics.</p></details>
+  <details><summary>Why do I need the BIOS?</summary><p>All three games run on the real Game Boy Advance BIOS, recompiled once from your own dump, rather than on a stand-in. Hyperbolic can't include it, so you supply it once and the three games share it.</p></details>
+  <details><summary>Why does the first start take a minute?</summary><p>The download holds no game code. The first start of each game recompiles your ROM and compiles the result on your PC. After that it starts straight away, until an update changes the recompiler.</p></details>
+  <details><summary>Can I use my saves from an emulator?</summary><p>The games save to an ordinary battery-save file in <code>saves\&lt;game&gt;</code>. Copying one in from elsewhere should work but has not been tried.</p></details>
+  <details><summary>Should I use this or mstan's ports?</summary><p>His ports are further along and updated often. Hyperbolic is for having the three in one place, with the enhanced audio and without game code in the download. Problems found here that are his to fix are reported to him.</p></details>
+
+  <footer>
+    Hyperbolic is built on <a href="https://github.com/mstan/gbarecomp">gbarecomp</a> and <a href="https://github.com/mstan/recomp-ui">recomp-ui</a> by Matthew Stanley, and on his ports of the three games. Its own code is MIT; as a whole it's for non-commercial use only
+    (gbarecomp is PolyForm Noncommercial 1.0.0). <a href="https://github.com/devall96/Hyperbolic/blob/main/THIRD_PARTY_NOTICES.md">Third-party notices</a>.<br>
+    <i>Dragon Ball Z</i> and the three games are the property of their respective owners. Game Boy Advance is a trademark of Nintendo. Not affiliated with any of them.
+    <div class="kofi-row"><span>Enjoying Hyperbolic?</span> <a class="kofi-btn" href="https://ko-fi.com/devall96" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 8h1a4 4 0 0 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z"/><path d="M7 2v2M11 2v2M15 2v2"/></svg> Support me on Ko-fi</a></div>
+  </footer>
+</main>
+</body>
+</html>

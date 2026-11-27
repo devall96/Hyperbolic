@@ -104,3 +104,21 @@ the time in the game step, which normally takes under 2 ms there. It did not rep
 suite or in four more runs afterwards. Audio clips were being played on the PC during that run; the cause is not
 established. An earlier, similar one-off in The Legacy of Goku II (13 frames over 25 ms in one run, while other
 work was running on the PC) did not repeat in eight later runs either.
+
+## Buu's Fury on the real BIOS (open)
+
+After all three games moved to the player's BIOS, Buu's Fury's route became 285 frames longer (11,085 frames; see
+`tools/perf/make_trace.py`), so `tools/perf/baseline_buu.json` is stale and has **not** been replaced yet.
+
+Two suites of four runs were timed on the real BIOS with enhanced audio on. Six runs were clean: 1% low 57.7 to
+57.9 fps, 0.1% low 56.9 to 57.3 fps, longest frame 17.5 to 17.8 ms, no frame over 25 ms, no stutter. Two runs each
+had one burst of stalls in the opening, with the time in the game step:
+
+| Suite | Run | Frames | Lengths |
+| --- | --- | --- | --- |
+| `buu-real-bios` | warm2 | 1775, 1832, 1965 and two more (intro scenes) | 100 to 458 ms |
+| `buu-real-bios-2` | cold1 | 1268, 1269, 1351 (menus) | 252 to 335 ms |
+
+Other work was running on the PC during the first; nothing was started by the tester during the second. The frame
+numbers differ between the two, so it does not look tied to one scene. The cause is not established. Until it is,
+no new Buu's Fury baseline is saved, and this counts as a known issue for 0.1.0.
