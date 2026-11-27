@@ -32,9 +32,15 @@
 // What this does: at every voice_mix call it notes the voice's parameters and
 // where in the output those samples will fall (read-only), and render() plays
 // the same notes one lap later, like the hardware, but resampled straight to
-// the output grid in floating point with 4-point cubic interpolation, short
-// volume ramps instead of steps, and a soft knee instead of the hard 8-bit
-// clamp. The game still decides every note, pitch and volume.
+// the output grid in floating point with band-limited (windowed-sinc)
+// interpolation, short volume ramps instead of steps, and a soft knee instead
+// of the hard 8-bit clamp. The instrument samples themselves are cleaned of
+// their 8-bit rounding grain first (Dequantizer below), and a gentle treble
+// lift keeps some of the brightness the console's stepped output had. The
+// game still decides every note, pitch and volume.
+//
+//   HYPERBOLIC_WEBFOOT_DEQUANT=0   play the samples' raw 8-bit values
+//   HYPERBOLIC_WEBFOOT_TREBLE=<dB> treble lift above about 3.5 kHz (default 3)
 //
 //   HYPERBOLIC_WEBFOOT_VERIFY=1  rebuilds the game's exact integer mix from the
 //       same notes and compares it with the game's own buffer at every
@@ -43,7 +49,13 @@
 #include "webfoot_audio.h"
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <cmath>
+#include <condition_variable>
+#include <memory>
+#include <mutex>
+#include <thread>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -83,6 +95,158 @@ constexpr int kFrac = 14;
 constexpr int kRing = 0x400;       // samples from mixing to hearing
 constexpr int kBlockMax = 0x200;
 
+// ---- 8-bit de-quantisation (the method of TempleFrog's mixer) ----------------
+// The instruments are signed 8-bit PCM: every sample carries up to +-0.5 LSB of
+// rounding error, heard as grit that follows the music (worst on soft notes,
+// because the engine applies volume after the rounding). A sample is cleaned
+// once, off the audio path, by projection onto convex sets: repeatedly
+// low-pass the waveform, then put every value back inside the +-0.5 interval
+// its 8-bit code allows. The result never moves further from any sample than
+// the original rounding did, so transients and real detail stay; smooth
+// passages lose the grain. Until a sample is ready the renderer plays the raw
+// bytes, so audio never waits on the worker.
+struct CleanRegion {
+    std::vector<float> y;
+    std::atomic<bool> ready{false};
+};
+
+class Dequantizer {
+public:
+    Dequantizer() {
+        const char* e = std::getenv("HYPERBOLIC_WEBFOOT_DEQUANT");
+        enabled_ = !(e && e[0] == '0');
+    }
+    ~Dequantizer() {
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            stop_ = true;
+        }
+        cv_.notify_all();
+        if (worker_.joinable()) worker_.join();
+    }
+
+    // Emulation thread only. `raw` is `count` sample bytes at ROM address `addr`.
+    std::shared_ptr<CleanRegion> get(uint32_t addr, const uint8_t* raw, std::size_t count) {
+        if (!enabled_ || !raw || count < 8 || count > (1u << 20)) return nullptr;
+        const uint64_t key = (static_cast<uint64_t>(addr) << 32) | count;
+        auto it = cache_.find(key);
+        if (it != cache_.end()) return it->second;
+        auto r = std::make_shared<CleanRegion>();
+        if (cache_.size() > 4096) cache_.clear();   // bound memory; samples re-clean on demand
+        cache_[key] = r;
+        Job job{r, std::vector<int8_t>(reinterpret_cast<const int8_t*>(raw),
+                                       reinterpret_cast<const int8_t*>(raw) + count)};
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            jobs_.push_back(std::move(job));
+            if (!worker_.joinable()) worker_ = std::thread([this] { run(); });
+        }
+        cv_.notify_one();
+        return r;
+    }
+
+    std::size_t cleaned() const { return cleaned_.load(); }
+
+private:
+    struct Job { std::shared_ptr<CleanRegion> r; std::vector<int8_t> q; };
+
+    void run() {
+        for (;;) {
+            Job job;
+            {
+                std::unique_lock<std::mutex> lk(mu_);
+                cv_.wait(lk, [this] { return stop_ || !jobs_.empty(); });
+                if (stop_) return;
+                job = std::move(jobs_.front());
+                jobs_.pop_front();
+            }
+            clean(job);
+            ++cleaned_;
+        }
+    }
+
+    static void clean(Job& job) {
+        // Low-pass: 31-tap Hann-windowed sinc at 0.36 cycles/sample (72% of
+        // the sample's own Nyquist): above it an 8-bit instrument is mostly
+        // rounding noise.
+        constexpr int kHalf = 15;
+        constexpr double kCut = 0.36;
+        constexpr double kPi = 3.14159265358979323846;
+        static const std::array<float, 2 * kHalf + 1> h = [] {
+            std::array<float, 2 * kHalf + 1> t{};
+            double sum = 0.0;
+            for (int k = -kHalf; k <= kHalf; ++k) {
+                const double x = k;
+                const double sinc = k == 0 ? 2.0 * kCut : std::sin(2.0 * kPi * kCut * x) / (kPi * x);
+                const double win = 0.5 + 0.5 * std::cos(kPi * x / (kHalf + 1));
+                t[k + kHalf] = static_cast<float>(sinc * win);
+                sum += sinc * win;
+            }
+            for (float& v : t) v = static_cast<float>(v / sum);
+            return t;
+        }();
+        const std::size_t n = job.q.size();
+        std::vector<float> y(n), tmp(n);
+        for (std::size_t i = 0; i < n; ++i) y[i] = job.q[i];
+        for (int it = 0; it < 24; ++it) {
+            for (std::size_t i = 0; i < n; ++i) {
+                float acc = 0.0f;
+                for (int k = -kHalf; k <= kHalf; ++k) {
+                    const std::ptrdiff_t j = std::clamp<std::ptrdiff_t>(
+                        static_cast<std::ptrdiff_t>(i) + k, 0, static_cast<std::ptrdiff_t>(n) - 1);
+                    acc += h[k + kHalf] * y[static_cast<std::size_t>(j)];
+                }
+                tmp[i] = acc;
+            }
+            for (std::size_t i = 0; i < n; ++i)
+                y[i] = std::clamp(tmp[i], job.q[i] - 0.5f, job.q[i] + 0.5f);
+        }
+        job.r->y = std::move(y);
+        job.r->ready.store(true, std::memory_order_release);
+    }
+
+    bool enabled_ = true;
+    std::map<uint64_t, std::shared_ptr<CleanRegion>> cache_;
+    std::mutex mu_;
+    std::condition_variable cv_;
+    std::deque<Job> jobs_;
+    std::thread worker_;
+    std::atomic<std::size_t> cleaned_{0};
+    bool stop_ = false;
+};
+
+// ---- band-limited interpolation ----------------------------------------------
+// A 16-tap Lanczos-windowed sinc (a = 8), tabulated over 1024 sub-sample
+// phases. Unlike a cubic it stays flat up to the sample's own Nyquist, so the
+// instruments keep all the treble they were recorded with, and it leaves none
+// of the images a cubic lets through.
+constexpr int kTaps = 8;          // each side
+constexpr int kPhases = 1024;
+struct SincTable {
+    float w[kPhases + 1][2 * kTaps];
+    SincTable() {
+        constexpr double kPi = 3.14159265358979323846;
+        for (int ph = 0; ph <= kPhases; ++ph) {
+            const double frac = static_cast<double>(ph) / kPhases;
+            double sum = 0.0;
+            for (int k = 0; k < 2 * kTaps; ++k) {
+                const double x = (k - (kTaps - 1)) - frac;
+                double v;
+                if (std::fabs(x) < 1e-9) v = 1.0;
+                else if (std::fabs(x) >= kTaps) v = 0.0;
+                else {
+                    const double px = kPi * x;
+                    v = std::sin(px) / px * std::sin(px / kTaps) / (px / kTaps);
+                }
+                w[ph][k] = static_cast<float>(v);
+                sum += v;
+            }
+            for (int k = 0; k < 2 * kTaps; ++k) w[ph][k] = static_cast<float>(w[ph][k] / sum);
+        }
+    }
+};
+const SincTable& sinc_table() { static const SincTable t; return t; }
+
 // One straight run of a voice: output sample k0.. reads the source at
 // pos0 + (k - k0) * step.
 struct Piece {
@@ -97,6 +261,7 @@ struct Segment {
     uint64_t g0 = 0;        // first output sample (count since start)
     int count = 0;
     const int8_t* data = nullptr;
+    std::shared_ptr<CleanRegion> clean;   // de-quantised samples, once ready
     int32_t loop_start = 0, end = 0;
     bool loops = false;
     float vol_a = 0, vol_b = 0;
@@ -177,6 +342,10 @@ public:
         };
         dump_ = on("HYPERBOLIC_WEBFOOT_DUMP");
         verify_ = on("HYPERBOLIC_WEBFOOT_VERIFY");
+        double treble_db = 3.0;
+        if (const char* e = std::getenv("HYPERBOLIC_WEBFOOT_TREBLE"); e && e[0])
+            treble_db = std::clamp(std::atof(e), -12.0, 12.0);
+        treble_gain_ = static_cast<float>(std::pow(10.0, treble_db / 20.0));
     }
 
     std::size_t hook_pcs(uint32_t* out, std::size_t max) const override {
@@ -224,7 +393,7 @@ public:
                     const double pos = (static_cast<double>(p.pos0) +
                                         (k - p.k0) * static_cast<double>(p.step)) /
                                        static_cast<double>(1 << kFrac);
-                    sample = cubic(s, pos);
+                    sample = interpolate(s, pos);
                     target_a = s.vol_a;
                     target_b = s.vol_b;
                 }
@@ -240,6 +409,12 @@ public:
             const char* e = std::getenv("HYPERBOLIC_WEBFOOT_MUTE");
             return e && e[0] && e[0] != '0';
         }();
+        if (treble_gain_ != 1.0f) {
+            // Corner near 3.5 kHz.
+            const float coeff = 1.0f - std::exp(-2.0f * 3.14159265f * 3500.0f / static_cast<float>(grid_rate));
+            a = shelf(a, shelf_a_, coeff);
+            b = shelf(b, shelf_b_, coeff);
+        }
         fifo_a = mute ? 0.0f : knee(a);
         fifo_b = mute ? 0.0f : knee(b);
         ++rendered_;
@@ -263,6 +438,7 @@ public:
                      "grid samples, re-anchored %llu times, unsupported voices=%llu\n",
                      L.name, when, refills_, voice_runs_, rendered_, render_calls_, reanchors_,
                      unsupported_total_);
+        std::fprintf(stderr, "[hyperbolic:audio] instrument samples cleaned: %zu\n", dequant_.cleaned());
         if (unknown_loops_)
             std::fprintf(stderr, "[hyperbolic:audio] %llu voice runs used an inner loop this mixer "
                                  "does not know\n", unknown_loops_);
@@ -292,20 +468,25 @@ private:
             else i = end - 1;
         }
         if (i < 0) return 0.0f;
+        if (s.clean && s.clean->ready.load(std::memory_order_acquire) &&
+            static_cast<std::size_t>(i) < s.clean->y.size())
+            return s.clean->y[static_cast<std::size_t>(i)];
         return static_cast<float>(s.data[i]);
     }
 
-    static float cubic(const Segment& s, double pos) {
+    static float interpolate(const Segment& s, double pos) {
         const double fl = std::floor(pos);
         const int i = static_cast<int>(fl);
-        const float f = static_cast<float>(pos - fl);
-        const float y0 = tap(s, i - 1), y1 = tap(s, i), y2 = tap(s, i + 1), y3 = tap(s, i + 2);
-        // Catmull-Rom.
-        const float c0 = y1;
-        const float c1 = 0.5f * (y2 - y0);
-        const float c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3;
-        const float c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
-        return ((c3 * f + c2) * f + c1) * f + c0;
+        const float* w = sinc_table().w[static_cast<int>((pos - fl) * kPhases + 0.5)];
+        float acc = 0.0f;
+        for (int k = 0; k < 2 * kTaps; ++k) acc += w[k] * tap(s, i + k - (kTaps - 1));
+        return acc;
+    }
+
+    // First-order treble shelf: x plus a share of x's high-passed part.
+    float shelf(float x, float& lp_state, float coeff) const {
+        lp_state += (x - lp_state) * coeff;
+        return x + (treble_gain_ - 1.0f) * (x - lp_state);
     }
 
     void on_refill(const gba::MemView& mem) {
@@ -428,6 +609,7 @@ private:
         }
         if (unsupported_ && s.g0 > unsupported_until_) unsupported_ = 0;
         s.data = reinterpret_cast<const int8_t*>(data);
+        s.clean = dequant_.get(ptr, data, static_cast<std::size_t>(samples));
         plan_pieces(s, static_cast<int32_t>(w(0)), static_cast<int32_t>(w(4)),
                     static_cast<int32_t>(w(O.abs_step)), p[O.flags], count, L.version);
         if (verify_ && s.vol_word != 0) {
@@ -460,6 +642,9 @@ private:
     const Layout L;
     unsigned long long unknown_loops_ = 0;
     unsigned since_anchor_ = 0;
+    Dequantizer dequant_;
+    float treble_gain_ = 1.0f;
+    float shelf_a_ = 0.0f, shelf_b_ = 0.0f;
     bool dump_ = false, verify_ = false;
     uint32_t state_ = 0;
     std::map<uint32_t, Track> tracks_;
