@@ -1,7 +1,9 @@
 // Hyperbolic: native high-quality mixer for the three games' sound engine.
 //
-// The games share one engine (their developer's own). Facts for Buu's Fury,
-// read from the game's code and confirmed against its own mix (VERIFY below):
+// The games share one engine (their developer's own), in two versions: The
+// Legacy of Goku has the first, the two later games the second. Facts for
+// Buu's Fury, read from the game's code and confirmed against its own mix
+// (VERIFY below); The Legacy of Goku II is the same at other addresses:
 //
 //   The sound IRQ plays two 0x400-sample rings (FIFO A and B, 8-bit) and calls
 //   `refill(state)` to mix the stretch of ring it has just played, which is
@@ -18,6 +20,14 @@
 //   loop, bit 1 ping-pong, bit 2 now running backwards; +1C |step|; +20 loop
 //   start and +24 end, same fixed point. voice_mix adds volume * sample with
 //   no interpolation; convert takes each 16-bit half >> 6 and clamps to 8 bits.
+//
+// The Legacy of Goku's version: 16 voices of 0x40 bytes, the same position,
+// step and sample fields, flags at +0C/+0D, |step| +18, loop start +1C, end
+// +20, and byte volumes at +0E/+0F used by one of three inner loops (one
+// channel, both channels, or one volume each). Its mix buffer holds two
+// separate 16-bit sums per sample, and its backwards ping-pong turn-around
+// lands at 2*start - pos - |step|*n where the later games use + |step|*n.
+// It mixes at 2^24 / 1200 Hz, the later games at 2^24 / 1050 Hz.
 //
 // What this does: at every voice_mix call it notes the voice's parameters and
 // where in the output those samples will fall (read-only), and render() plays
@@ -49,12 +59,25 @@ namespace {
 
 struct Layout {
     const char* name;
+    int version;            // 1: The Legacy of Goku. 2: the two later games.
     uint32_t voice_mix;     // (voice*, accum*, count)
-    uint32_t refill;        // (state*)
+    uint32_t refill;        // version 2: (state*). Version 1: no argument.
     uint32_t convert;       // (ringA*, ringB*, accum*, count)
-    uint32_t accum_offset;  // state + this = the 32-bit mix buffer
+    uint32_t state;         // version 1: the state block's fixed address
+    uint32_t accum;         // version 2: offset from the state. Version 1: address.
     double guest_rate;      // FIFO sample rate (Hz)
+    // Version 1 picks one of three inner loops per voice (voice + 0x14):
+    uint32_t loop_one;      // volume V[0xE] into channel V[0xF] (0 = A, 1 = B)
+    uint32_t loop_both;     // volume V[0xE] into both
+    uint32_t loop_stereo;   // V[0xE] into A, V[0xF] into B
 };
+
+// Where things are in a voice record.
+struct VoiceOffsets {
+    int size, active, flags, abs_step, loop_start, end;
+};
+constexpr VoiceOffsets kVoiceV1 = {0x40, 0x0C, 0x0D, 0x18, 0x1C, 0x20};
+constexpr VoiceOffsets kVoiceV2 = {0x60, 0x10, 0x11, 0x1C, 0x20, 0x24};
 
 constexpr int kFrac = 14;
 constexpr int kRing = 0x400;       // samples from mixing to hearing
@@ -92,7 +115,7 @@ int32_t div_trunc(int32_t a, int32_t b) { return b ? a / b : 0; }
 
 // What voice_mix does with a voice for `count` samples (see the header).
 void plan_pieces(Segment& s, int32_t pos, int32_t step, int32_t abs_step, uint8_t flags,
-                 int count) {
+                 int count, int version) {
     int k = 0, rem = count;
     s.silent_from = count;
     auto add = [&](int n, int32_t p, int32_t st) {
@@ -127,7 +150,8 @@ void plan_pieces(Segment& s, int32_t pos, int32_t step, int32_t abs_step, uint8_
             const int n = div_trunc(pos + abs_step - 1 - s.loop_start, abs_step);
             if (n <= 0 || n > rem) { add(rem, pos, step); return; }
             add(n, pos, step);
-            pos = 2 * s.loop_start - pos + abs_step * n;
+            pos = version == 1 ? 2 * s.loop_start - pos - abs_step * n
+                               : 2 * s.loop_start - pos + abs_step * n;
             flags &= static_cast<uint8_t>(~4u);
             step = abs_step;
             k += n; rem -= n;
@@ -233,6 +257,9 @@ public:
                      "grid samples, re-anchored %llu times, unsupported voices=%llu\n",
                      L.name, when, refills_, voice_runs_, rendered_, render_calls_, reanchors_,
                      unsupported_total_);
+        if (unknown_loops_)
+            std::fprintf(stderr, "[hyperbolic:audio] %llu voice runs used an inner loop this mixer "
+                                 "does not know\n", unknown_loops_);
         if (verify_)
             std::fprintf(stderr,
                          "[hyperbolic:audio] verify: %llu of %llu mixed samples identical to the "
@@ -277,9 +304,10 @@ private:
 
     void on_refill(const gba::MemView& mem) {
         ++refills_;
-        state_ = g_cpu.R[0];
+        state_ = L.version == 1 ? L.state : g_cpu.R[0];
+        const uint32_t pos_at = L.version == 1 ? 8u : 4u;
         uint32_t pos = 0, mixed = 0;
-        if (!mem.u32(state_ + 4, pos) || !mem.u32(state_ + 8, mixed)) return;
+        if (!mem.u32(state_ + pos_at, pos) || !mem.u32(state_ + pos_at + 4, mixed)) return;
         const uint32_t n = (pos - mixed) & (kRing - 1);
         // The play cursor, counted like the mixed samples: what was mixed
         // before this call plus the n played since, minus one lap.
@@ -288,12 +316,14 @@ private:
             if (anchored_) ++reanchors_;
             play_g_ = now;
             anchored_ = true;
+            since_anchor_ = 0;
         } else {
             // The IRQ reports the cursor in steps of 16 samples: follow its
-            // average slowly rather than jumping (about 15 s to settle).
-            play_g_ += (now - play_g_) * 0.001;
+            // average rather than jumping. Quickly at first (a fresh anchor
+            // can be a few milliseconds off), then slowly.
+            play_g_ += (now - play_g_) * (++since_anchor_ < 400 ? 0.01 : 0.001);
         }
-        if (n >= 0x40) {
+        if (n >= (L.version == 1 ? 0x41u : 0x40u)) {
             // The blocks of this refill start where the last one ended.
             block_g0_ = mixed_total_;
             block_converted_ = 0;
@@ -309,7 +339,7 @@ private:
     void on_convert(const gba::MemView& mem) {
         const uint32_t accum = g_cpu.R[2];
         const uint32_t count = g_cpu.R[3];
-        const uint32_t base = state_ + L.accum_offset;
+        const uint32_t base = accum_base();
         if (!state_ || accum < base || count > kBlockMax) return;
         const uint32_t off = (accum - base) / 4;
         if (verify_ && off + count <= kBlockMax) {
@@ -331,7 +361,7 @@ private:
         const uint32_t accum = g_cpu.R[1];
         const int count = static_cast<int>(g_cpu.R[2]);
         if (!state_ || count <= 0 || count > kBlockMax) return;
-        const uint32_t base = state_ + L.accum_offset;
+        const uint32_t base = accum_base();
         if (accum < base) return;
         const int off = static_cast<int>((accum - base) / 4);
         if (off + count > kBlockMax) return;
@@ -343,17 +373,29 @@ private:
             block_open_ = true;
             std::fill(std::begin(pred_), std::end(pred_), 0u);
         }
-        const uint8_t* p = mem.slice(v, 0x60);
-        if (!p || !(p[0x10] & 1)) return;
+        const VoiceOffsets& O = L.version == 1 ? kVoiceV1 : kVoiceV2;
+        const uint8_t* p = mem.slice(v, static_cast<std::size_t>(O.size));
+        if (!p || !(p[O.active] & 1)) return;
         ++voice_runs_;
         auto w = [&](int o) { uint32_t x; std::memcpy(&x, p + o, 4); return x; };
         Segment s;
         s.g0 = block_g0_ + static_cast<uint64_t>(off);
         s.count = count;
-        s.loop_start = static_cast<int32_t>(w(0x20));
-        s.end = static_cast<int32_t>(w(0x24));
-        s.loops = (p[0x11] & 1) != 0;
-        s.vol_word = w(0x0C);
+        s.loop_start = static_cast<int32_t>(w(O.loop_start));
+        s.end = static_cast<int32_t>(w(O.end));
+        s.loops = (p[O.flags] & 1) != 0;
+        if (L.version == 1) {
+            // Which inner loop the game picked says where the volumes go.
+            const uint32_t fn = w(0x14) & ~1u;
+            uint32_t a = 0, b = 0;
+            if (fn == L.loop_one) (p[0x0F] ? b : a) = p[0x0E];
+            else if (fn == L.loop_both) a = b = p[0x0E];
+            else if (fn == L.loop_stereo) { a = p[0x0E]; b = p[0x0F]; }
+            else if (p[0x0E] || p[0x0F]) ++unknown_loops_;
+            s.vol_word = a | (b << 16);
+        } else {
+            s.vol_word = w(0x0C);
+        }
         s.vol_a = static_cast<float>(s.vol_word & 0xFFFFu) / 64.0f;
         s.vol_b = static_cast<float>(s.vol_word >> 16) / 64.0f;
         const uint32_t ptr = w(0x08);
@@ -363,7 +405,7 @@ private:
             ++dumped_;
             std::fprintf(stderr, "WF voice=%08X g0=%llu count=%d pos=%08X step=%08X ptr=%08X vol=%08X "
                                  "flags=%02X loop=%08X end=%08X\n", v, static_cast<unsigned long long>(s.g0),
-                         count, w(0), w(4), ptr, s.vol_word, p[0x11], w(0x20), w(0x24));
+                         count, w(0), w(4), ptr, s.vol_word, p[O.flags], w(O.loop_start), w(O.end));
         }
         // Samples live in the ROM, which stays put for the session. A voice
         // playing from RAM could change under us: keep the hardware mix then.
@@ -378,14 +420,23 @@ private:
         if (unsupported_ && s.g0 > unsupported_until_) unsupported_ = 0;
         s.data = reinterpret_cast<const int8_t*>(data);
         plan_pieces(s, static_cast<int32_t>(w(0)), static_cast<int32_t>(w(4)),
-                    static_cast<int32_t>(w(0x1C)), p[0x11], count);
+                    static_cast<int32_t>(w(O.abs_step)), p[O.flags], count, L.version);
         if (verify_ && s.vol_word != 0) {
             for (const Piece& pc : s.pieces) {
                 int64_t pos = pc.pos0;
                 for (int i = 0; i < pc.n; ++i, pos += pc.step) {
                     const int idx = static_cast<int>(pos >> kFrac);
                     const int32_t smp = (idx >= 0 && idx <= samples) ? s.data[idx] : 0;
-                    pred_[off + pc.k0 + i] += s.vol_word * static_cast<uint32_t>(smp);
+                    uint32_t& acc = pred_[off + pc.k0 + i];
+                    if (L.version == 1) {
+                        // Two separate 16-bit sums.
+                        const uint32_t lo = (acc + (s.vol_word & 0xFFFFu) * static_cast<uint32_t>(smp)) & 0xFFFFu;
+                        const uint32_t hi = ((acc >> 16) + (s.vol_word >> 16) * static_cast<uint32_t>(smp)) & 0xFFFFu;
+                        acc = lo | (hi << 16);
+                    } else {
+                        // One 32-bit multiply-add carries both.
+                        acc += s.vol_word * static_cast<uint32_t>(smp);
+                    }
                 }
             }
         }
@@ -395,7 +446,11 @@ private:
         tr.segs.push_back(std::move(s));
     }
 
+    uint32_t accum_base() const { return L.version == 1 ? L.accum : state_ + L.accum; }
+
     const Layout L;
+    unsigned long long unknown_loops_ = 0;
+    unsigned since_anchor_ = 0;
     bool dump_ = false, verify_ = false;
     uint32_t state_ = 0;
     std::map<uint32_t, Track> tracks_;
@@ -414,12 +469,17 @@ private:
 
 gba::ExternalDirectSource* hyperbolic_webfoot_source(const char* game_id) {
     // Buu's Fury (USA). The FIFO timer runs at 2^24 / 1050 Hz.
-    static WebfootSource buu(Layout{"Buu's Fury", 0x0803E152u, 0x0803F296u, 0x080491B4u, 0x9C4u,
-                                    16777216.0 / 1050.0});
+    static WebfootSource buu(Layout{"Buu's Fury", 2, 0x0803E152u, 0x0803F296u, 0x080491B4u, 0,
+                                    0x9C4u, 16777216.0 / 1050.0, 0, 0, 0});
     // The Legacy of Goku II (USA): the same engine and rate, other addresses.
-    static WebfootSource log2(Layout{"The Legacy of Goku II", 0x0801FA72u, 0x08020BD8u, 0x080236F0u,
-                                     0x9C4u, 16777216.0 / 1050.0});
+    static WebfootSource log2(Layout{"The Legacy of Goku II", 2, 0x0801FA72u, 0x08020BD8u,
+                                     0x080236F0u, 0, 0x9C4u, 16777216.0 / 1050.0, 0, 0, 0});
+    // The Legacy of Goku (USA): the engine's first version, at 2^24 / 1200 Hz.
+    static WebfootSource log(Layout{"The Legacy of Goku", 1, 0x0800A80Eu, 0x0800AB3Eu, 0x08008A60u,
+                                    0x03003D2Cu, 0x03003F90u, 16777216.0 / 1200.0, 0x03003D44u,
+                                    0x03003DECu, 0x03003EBCu});
     if (std::strcmp(game_id, "buu") == 0) return &buu;
     if (std::strcmp(game_id, "log2") == 0) return &log2;
+    if (std::strcmp(game_id, "log") == 0) return &log;
     return nullptr;
 }
