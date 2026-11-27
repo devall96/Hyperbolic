@@ -154,29 +154,59 @@ struct NativeCodeContext {
     const HbGame* game = nullptr;
 };
 
-// Called by the runtime once the ROM is verified. The three games run on the
-// runtime's BIOS replacements (their configs say [bios] hle = true, as in
-// mstan's ports), so only the cart module is built; a BIOS, when the player
-// has one, is used as data only.
-int prepare_native_code(const char* rom_path, const char* rom_sha1, const char* /*bios_path*/,
-                        const char* /*bios_sha1*/, void* user) {
+// Builds what is missing, behind the build window or (headless) as progress
+// lines. `bios` is empty when no BIOS module is wanted.
+bool build_missing(const HbBuildPaths& paths, const HbGame& game, const std::string& rom,
+                   const std::string& rom_sha1, const std::string& bios, const std::string& bios_sha1,
+                   const HbProgress& progress, std::string* error) {
+    const bool need_cart = !hb_module_current(paths, HbModule::Cart, rom_sha1);
+    const bool need_bios = !bios.empty() && !hb_module_current(paths, HbModule::Bios, bios_sha1);
+    // The cart takes most of the time; the BIOS is small.
+    const float split = need_cart && need_bios ? 0.9f : (need_cart ? 1.0f : 0.0f);
+    auto part = [&progress](float from, float to) -> HbProgress {
+        return [&progress, from, to](float f, const std::string& text) {
+            if (progress) progress(from + (to - from) * f, text);
+        };
+    };
+    (void)game;
+    if (need_cart &&
+        !hb_build_module(paths, HbModule::Cart, rom, rom_sha1, part(0.0f, split), error))
+        return false;
+    if (need_bios &&
+        !hb_build_module(paths, HbModule::Bios, bios, bios_sha1, part(split, 1.0f), error))
+        return false;
+    return true;
+}
+
+// Called by the runtime once the ROM and BIOS are verified. Buu's Fury runs on
+// the runtime's BIOS replacements (its config says [bios] hle = true, as in
+// mstan's port). The two Legacy of Goku games run on the recompiled BIOS when
+// the player has the retail BIOS: a BIOS module is built from it, once, and
+// shared by both. Without one, the replacements stand in.
+int prepare_native_code(const char* rom_path, const char* rom_sha1, const char* bios_path,
+                        const char* bios_sha1, void* user) {
     const auto* ctx = static_cast<const NativeCodeContext*>(user);
-    const HbBuildPaths paths = hb_build_paths(ctx->exe_dir, ctx->game->id);
-    if (!hb_module_current(paths, HbModule::Cart, rom_sha1)) {
+    const HbGame& game = *ctx->game;
+    const HbBuildPaths paths = hb_build_paths(ctx->exe_dir, game.id);
+    const std::string rom = rom_path, sha = rom_sha1;
+    const std::string bsha = bios_sha1 ? bios_sha1 : "";
+    const bool want_bios = game.lle_bios && bios_path && bios_path[0] && bsha == kHbRetailBiosSha1;
+    const std::string bios = want_bios ? bios_path : "";
+    if (!hb_module_current(paths, HbModule::Cart, sha) ||
+        (want_bios && !hb_module_current(paths, HbModule::Bios, bsha))) {
         if (!hb_build_kit_present(paths)) {
             std::fprintf(stderr, "[hyperbolic] the game kit is missing from %s; reinstall "
                                  "Hyperbolic (exit %d)\n", paths.kit_dir.c_str(), kExitKitMissing);
             return kExitKitMissing;
         }
-        const std::string rom = rom_path, sha = rom_sha1;
         auto job = [&](const HbProgress& progress, std::string* error) {
-            return hb_build_module(paths, HbModule::Cart, rom, sha, progress, error);
+            return build_missing(paths, game, rom, sha, bios, bsha, progress, error);
         };
         std::string error;
-        if (!hb_run_build_screen(job, ctx->game->title, paths.out_dir + "/build.log", &error)) {
+        if (!hb_run_build_screen(job, game.title, paths.out_dir + "/build.log", &error)) {
             if (error.empty()) return kExitBuildClosed;
-            std::fprintf(stderr, "[hyperbolic] building %s failed: %s (exit %d)\n",
-                         ctx->game->title, error.c_str(), kExitBuildFailed);
+            std::fprintf(stderr, "[hyperbolic] building %s failed: %s (exit %d)\n", game.title,
+                         error.c_str(), kExitBuildFailed);
             return kExitBuildFailed;
         }
     }
@@ -185,6 +215,15 @@ int prepare_native_code(const char* rom_path, const char* rom_sha1, const char* 
                                      gbarecomp::GameModuleKind::Cart, rom_sha1, &error)) {
         std::fprintf(stderr, "[hyperbolic] %s (exit %d)\n", error.c_str(), kExitBuildFailed);
         return kExitBuildFailed;
+    }
+    if (game.lle_bios && !want_bios) {
+        std::fprintf(stderr, "[hyperbolic] no retail GBA BIOS: the runtime's BIOS replacements "
+                             "(HLE) stand in for it\n");
+    } else if (want_bios &&
+               !gbarecomp::load_game_module(hb_module_path(paths, HbModule::Bios),
+                                            gbarecomp::GameModuleKind::Bios, bios_sha1, &error)) {
+        std::fprintf(stderr, "[hyperbolic] %s; the runtime's BIOS replacements (HLE) stand in "
+                             "for it\n", error.c_str());
     }
     return 0;
 }
@@ -200,17 +239,21 @@ int run_prepare(std::string rom, const HbGame& game, const std::string& exe_dir)
                      paths.kit_dir.c_str(), kExitKitMissing);
         return kExitKitMissing;
     }
-    if (!hb_module_current(paths, HbModule::Cart, rom_sha1)) {
-        std::string error;
-        auto line = [](float f, const std::string& text) {
-            std::printf("progress %.3f %s\n", f, text.c_str());
-            std::fflush(stdout);
-        };
-        if (!hb_build_module(paths, HbModule::Cart, rom, rom_sha1, line, &error)) {
-            std::fprintf(stderr, "[hyperbolic] building %s failed: %s (exit %d)\n", game.title,
-                         error.c_str(), kExitBuildFailed);
-            return kExitBuildFailed;
-        }
+    std::string bios, bios_sha1;
+    if (game.lle_bios) {
+        bios = hyperbolic_find_bios(exe_dir);
+        bios_sha1 = bios.empty() ? std::string() : hyperbolic_file_sha1(bios);
+        if (bios_sha1 != kHbRetailBiosSha1) bios.clear();
+    }
+    std::string error;
+    auto line = [](float f, const std::string& text) {
+        std::printf("progress %.3f %s\n", f, text.c_str());
+        std::fflush(stdout);
+    };
+    if (!build_missing(paths, game, rom, rom_sha1, bios, bios_sha1, line, &error)) {
+        std::fprintf(stderr, "[hyperbolic] building %s failed: %s (exit %d)\n", game.title,
+                     error.c_str(), kExitBuildFailed);
+        return kExitBuildFailed;
     }
     std::printf("progress 1 Ready\n");
     return 0;
@@ -363,6 +406,12 @@ int main(int argc, char** argv) {
     const bool prepare = take_flag(args, "--prepare");
     std::string play_id = take_value_arg(args, "--play");
     std::string game_rom = take_value_arg(args, "--game");
+    if (!game_rom.empty()) {
+        // The game runs from Hyperbolic's folder: keep the ROM path good there.
+        std::error_code ec;
+        const fs::path abs = fs::absolute(fs::u8path(game_rom), ec);
+        if (!ec) game_rom = path_string(abs);
+    }
 
     // --game <rom>: which game is it?
     const HbGame* game = nullptr;

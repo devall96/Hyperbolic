@@ -202,7 +202,7 @@ const char* state_hint(CardState s) {
         case CardState::RomMissing:
             return "Drop your own .gba file on this window, or press Enter to browse for it.";
         case CardState::ReadyToBuild:
-            return "The first start builds the game from your ROM. It takes a few minutes, once.";
+            return "The first start builds the game from your ROM. It takes a minute or two, once.";
         case CardState::Ready:
             return "Press Enter to play.";
     }
