@@ -40,7 +40,11 @@ add_executable(Hyperbolic
     # THIRD_PARTY_NOTICES.md). It reads the running game; none of it is made
     # from a ROM.
     src/games/buu/buus_fury_extended_view.cpp
-    src/games/buu/buus_fury_adaptive_view_plugin.cpp)
+    src/games/buu/buus_fury_adaptive_view_plugin.cpp
+    src/games/log2/legacy2_extended_view.cpp
+    src/games/log2/legacy2_adaptive_view_plugin.cpp
+    src/games/log/legacy_extended_view.cpp
+    src/games/log/legacy_adaptive_view_plugin.cpp)
 
 # The recompiler players run: one file, no compiler runtime DLLs beside it.
 if(MINGW)

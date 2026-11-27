@@ -19,6 +19,10 @@ struct HbGame {
     std::uint32_t crc32;
     const char* mod_game_id;  // the id mod packages target (mstan's ports use the same)
     bool playable;            // false: shown in the picker as not ready yet
+    // The game's config says [bios] hle = false: with the player's retail BIOS
+    // it runs on the recompiled BIOS (a BIOS module is built); without one the
+    // runtime's BIOS replacements stand in.
+    bool lle_bios;
     // Game-specific RunOptions (view code, widths). May be null.
     void (*configure)(gbarecomp::RunOptions& opts);
 };

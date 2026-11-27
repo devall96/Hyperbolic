@@ -6,8 +6,8 @@ each game's code is translated ahead of time into a native PC program with
 
 | Game | Year | Game code | Status in Hyperbolic |
 | --- | --- | --- | --- |
-| *Dragon Ball Z: The Legacy of Goku* (USA) | 2002 | `ALGE` | not brought up yet |
-| *Dragon Ball Z: The Legacy of Goku II* (USA) | 2003 | `ALFE` | not brought up yet |
+| *Dragon Ball Z: The Legacy of Goku* (USA) | 2002 | `ALGE` | boots and plays; early |
+| *Dragon Ball Z: The Legacy of Goku II* (USA) | 2003 | `ALFE` | boots and plays; early |
 | *Dragon Ball Z: Buu's Fury* (USA) | 2004 | `BG3E` | boots and plays; early |
 
 > [!IMPORTANT]
@@ -32,7 +32,8 @@ each game's code is translated ahead of time into a native PC program with
 > way, don't run this.
 
 > [!WARNING]
-> **Very early.** Nothing is released yet. One game of three starts, and it has been played for minutes, not hours.
+> **Very early.** Nothing is released yet. All three games start and reach play in scripted test runs of a few
+> minutes each; none has been played through, and sound, saves and controllers are not checked yet.
 
 > [!NOTE]
 > **Not official.** Hyperbolic is a fan project. It isn't made by, affiliated with or endorsed by the games' owners
@@ -50,7 +51,10 @@ each game's code is translated ahead of time into a native PC program with
   [Zig](https://ziglang.org) C++ compiler). This takes a few minutes, once per game. It is built again only when an
   update changes the recompiler or the game's function map.
 - **The three games are never linked into one program.** Each is its own module, loaded by its own process.
-- **No BIOS needed.** The games run on gbarecomp's own replacements for the BIOS calls, as in mstan's ports.
+- **A BIOS is optional.** Buu's Fury runs on gbarecomp's own replacements for the BIOS calls. The two Legacy of
+  Goku games use your Game Boy Advance BIOS when you have one (`bios\gba_bios.bin`, SHA-1
+  `300c20df6731a33952ded8c436f7f186d25d3492`): it is recompiled once into `native\gba-bios.dll`, as in mstan's
+  ports. Without a BIOS they run on the replacements too.
 
 | ROM | SHA-1 |
 | --- | --- |
@@ -81,7 +85,9 @@ build\Hyperbolic.exe
 
 `tools\zig_toolchain.py` downloads Zig 0.17.1 from ziglang.org (100 MB), checks its SHA-256 and trims it to what the
 game kit needs. `Hyperbolic.exe --kit-selftest` checks the kit without a ROM, `--list-games` prints the supported
-ROMs, `--play buu` starts one game, and `--game <rom>` starts straight into the game a ROM belongs to.
+ROMs, `--play buu` (or `log`, `log2`) starts one game, and `--game <rom>` starts straight into the game a ROM
+belongs to. `python tools\smoke_run.py --rom <rom>` runs a game with scripted button presses and saves a contact
+sheet of what it showed.
 
 ## Layout
 
