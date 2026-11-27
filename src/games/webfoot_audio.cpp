@@ -234,8 +234,14 @@ public:
             a += sample * tr.gain_a;
             b += sample * tr.gain_b;
         }
-        fifo_a = knee(a);
-        fifo_b = knee(b);
+        // HYPERBOLIC_WEBFOOT_MUTE=1: play nothing from here, to hear (or
+        // record) what reaches the output without going through this mixer.
+        static const bool mute = [] {
+            const char* e = std::getenv("HYPERBOLIC_WEBFOOT_MUTE");
+            return e && e[0] && e[0] != '0';
+        }();
+        fifo_a = mute ? 0.0f : knee(a);
+        fifo_b = mute ? 0.0f : knee(b);
         ++rendered_;
         return true;
     }
