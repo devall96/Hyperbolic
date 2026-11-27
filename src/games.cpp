@@ -40,6 +40,7 @@ void configure_log(gbarecomp::RunOptions& opts) {
     opts.max_resize_view_width = 480;
     opts.resize_driven_view = true;
     opts.extended_view_init = &legacy::install_extended_view;
+    opts.audio_direct_source = hyperbolic_webfoot_source("log");
     opts.presentation_request = [](gbarecomp::RunOptions::PresentationRequest* request) {
         request->native_view = !legacy::has_authored_view();
         request->black_bars = request->native_view;
