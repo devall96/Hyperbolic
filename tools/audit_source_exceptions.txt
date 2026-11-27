@@ -1,0 +1,28 @@
+# Files in the upstream submodules (mstan's gbarecomp and recomp-ui, public in
+# his repositories) that the source audit flags by name or type, each looked at
+# by hand on 2026-11-27. Regular expressions on the path, whole path must match.
+# None holds bytes of the three ROMs or of the BIOS: the byte check still runs
+# on every one of them. Hyperbolic's own files get no exceptions, and a new
+# upstream file that trips a rule fails the audit until it is reviewed here.
+
+# Network test logs (text output of a test driver).
+gbarecomp/external/recomp-net/rb_driver_test_[a-z0-9\-]+_(seat\d|follower|initiator)\.log
+
+# Documentation that quotes recompiler function names as examples.
+gbarecomp/docs/ROADMAP\.md
+gbarecomp/docs/SYMBOL_OVERLAY\.md
+
+# A generated table of BIOS function ADDRESSES (no instructions, no bytes of
+# the BIOS). Upstream tracks it; Hyperbolic's build does not compile it (game
+# module builds use the placeholder table) and no package contains it.
+gbarecomp/src/runtime/generated_bios/bios_dispatch_table\.cpp
+
+# A deliberately stale one-line fixture for a build-system test.
+gbarecomp/tests/cmake/runtime_monolith_guard/generated/recompiled\.cpp
+
+# recomp-ui's assets for OTHER consoles' ports: a Genesis launcher box-art
+# picture and a test patch file. Not used by Hyperbolic and never packaged, but
+# the box art is another game's artwork sitting in the fork: worth raising
+# with upstream rather than shipping.
+recomp-ui/assets/consoles/genesis/img/boxart_sonic1\.tga
+recomp-ui/test_data/msu1_demo\.ips
