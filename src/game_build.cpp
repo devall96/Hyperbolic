@@ -70,13 +70,26 @@ std::string trim(std::string s) {
     return s;
 }
 
-// FNV-1a of the game's config: a new function map rebuilds the module too.
+// FNV-1a of the parts of the game's config the recompiler reads: a new
+// function map rebuilds the module, a new window title or colour setting
+// ([video], [runtime], and the file paths) does not.
 std::string config_id(const HbBuildPaths& paths) {
-    const std::string text = read_text(fs::u8path(paths.config));
+    std::istringstream in(read_text(fs::u8path(paths.config)));
     unsigned long long h = 1469598103934665603ull;
-    for (unsigned char c : text) {
-        if (c == '\r') continue;
-        h = (h ^ c) * 1099511628211ull;
+    std::string line;
+    bool skip = false;
+    while (std::getline(in, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        const size_t at = line.find_first_not_of(" \t");
+        if (at == std::string::npos || line[at] == '#') continue;
+        if (line[at] == '[' && line.compare(at, 2, "[[") != 0)
+            skip = line.compare(at, 7, "[video]") == 0 || line.compare(at, 9, "[runtime]") == 0 ||
+                   line.compare(at, 5, "[rom]") == 0 || line.compare(at, 6, "[save]") == 0;
+        else if (line[at] == '[')
+            skip = false;
+        if (skip) continue;
+        for (unsigned char c : line) h = (h ^ c) * 1099511628211ull;
+        h = (h ^ '\n') * 1099511628211ull;
     }
     char buf[20];
     std::snprintf(buf, sizeof(buf), "%016llx", h);
