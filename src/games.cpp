@@ -4,6 +4,7 @@
 #include "games/buu/buus_fury_extended_view.h"
 #include "games/log/legacy_extended_view.h"
 #include "games/log2/legacy2_extended_view.h"
+#include "games/webfoot_audio.h"
 #include "runtime.h"
 
 namespace {
@@ -16,6 +17,7 @@ void configure_buu(gbarecomp::RunOptions& opts) {
     opts.max_resize_view_width = 480;
     opts.resize_driven_view = true;
     opts.extended_view_init = &buus_fury::install_extended_view;
+    opts.audio_direct_source = hyperbolic_webfoot_source("buu");
 }
 
 // The Legacy of Goku II: mstan's adaptive view (src/games/log2), off by default.
@@ -25,6 +27,7 @@ void configure_log2(gbarecomp::RunOptions& opts) {
     opts.max_resize_view_width = 480;
     opts.resize_driven_view = true;
     opts.extended_view_init = &legacy2::install_extended_view;
+    opts.audio_direct_source = hyperbolic_webfoot_source("log2");
 }
 
 // The Legacy of Goku: mstan's adaptive view (src/games/log), off by default.

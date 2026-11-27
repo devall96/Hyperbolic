@@ -52,8 +52,11 @@ screen = "raw"
 view_width = 240
 resize_view = false
 
+# Hyperbolic: `shadow = true` turns on the native high-quality mixer for the
+# game's sound engine (src/games/webfoot_audio.cpp) by default. Players can
+# switch it in the in-game menu (Audio > Enhanced audio).
 [audio]
-shadow = false
+shadow = true
 
 # Startup copies the immutable Webfoot support/IRQ image to IWRAM. A live
 # frame-300 dump matched ROM byte-for-byte through 0x03000F8F; the following
