@@ -1,4 +1,4 @@
-"""Frame-time report for TempleFrog runs (GBARECOMP_FRAME_PHASE CSV).
+"""Frame-time report for Hyperbolic runs (GBARECOMP_FRAME_PHASE CSV).
 
 Each CSV row is one presented frame. Its wall time is the sum of the phase
 columns (guest + render + present + audio + pump + pacer); guest already
