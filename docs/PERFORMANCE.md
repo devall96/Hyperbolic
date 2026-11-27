@@ -1,0 +1,83 @@
+# Frame times
+
+Measured with `tools\perf\run_suite.ps1` on 2026-11-27, on one Windows 11 PC (2560x1440, 280 Hz display, Direct3D 11
+renderer). Every number comes from per-frame timings of real windowed runs, not from an fps average. The raw CSVs
+and reports are under `build\captures\perf\<label>\<game>\` (not in git).
+
+## What a run is
+
+Each game has one scripted route from power-on with a fresh save (`tools\perf\make_trace.py`): boot and logos, the
+menus, the opening scenes and dialogue, then walking around the first area with an attack swing every second. Each
+route is run four times, two "cold" (the runtime's `recomp_cache` cleared first) and two "warm".
+
+| Game | Frames | Segments |
+| --- | ---: | --- |
+| The Legacy of Goku | 7,800 | boot 0, menus 1200, story text 1400, overworld 2700 |
+| The Legacy of Goku II | 8,400 | boot 0, menus 1500, dialogue 2300, overworld 3400 |
+| Buu's Fury | 10,800 | boot 0, menus 900, intro scenes 1400, dialogue 5000, overworld 6900 |
+
+Not covered yet: a real fight (the route only swings at the air), later areas, the pause menu and saving, and the
+adaptive widescreen. Cold and warm runs are the same in practice: all three games run fully static, so nothing is
+compiled at run time and the cache stays empty.
+
+## Results
+
+Target frame time is 16.743 ms (59.73 Hz). "Lows" are the average of the slowest 1% and 0.1% of frames, as fps.
+"Stutter" counts consecutive frames that differ by more than 4 ms. The figures are the worst of the four runs.
+
+| Build | Game | 1% low | 0.1% low | p99.9 | Max | Over 25 ms | Over 50 ms | Stutter |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Hyperbolic, before the fix | The Legacy of Goku | 46.9 | 27.9 | 33.6 ms | 50.4 ms | 18 | 1 | 36 |
+| Hyperbolic | The Legacy of Goku | 55.7 | 42.2 | 17.5 ms | 50.5 ms | 2 | 1 | 4 |
+| mstan standalone (8923b79) | The Legacy of Goku | 57.9 | 57.2 | 17.4 ms | 17.7 ms | 0 | 0 | 0 |
+| Hyperbolic, before the fix | The Legacy of Goku II | 57.1 | 50.8 | 17.5 ms | 33.5 ms | 1 | 0 | 2 |
+| Hyperbolic | The Legacy of Goku II | 57.8 | 56.9 | 17.5 ms | 17.8 ms | 0 | 0 | 0 |
+| mstan standalone (v0.0.6) | The Legacy of Goku II | 56.9 | 48.6 | 17.4 ms | 33.5 ms | 2 | 0 | 4 |
+| Hyperbolic, before the fix | Buu's Fury | 53.1 | 31.0 | 17.7 ms | 34.4 ms | 10 | 0 | 20 |
+| Hyperbolic | Buu's Fury | 57.9 | 57.0 | 17.4 ms | 18.0 ms | 0 | 0 | 0 |
+| mstan standalone (v0.0.10) | Buu's Fury | 53.1 | 31.0 | 18.1 ms | 34.0 ms | 10 | 0 | 20 |
+
+In the overworld segment every build holds the target: 1% lows of 57.7 to 57.9 fps and no frame over 19 ms in any
+Hyperbolic run. One run of mstan's Legacy of Goku II build had a single 25.6 ms frame there; it did not repeat.
+
+Present pacing: 99.8% to 100% of frames within 2 ms of the target in every run.
+
+## The long frames, and their cause
+
+Every frame over 25 ms in the first measurement was a present that covered two game frames, at the same frame
+number in all four runs, during scene loads and logo changes (Buu's Fury: frames 944, 1466, 1652, 2204, 2402, 2409,
+3405, 3548, 4821, 4828). The host was idle in each: the time is in the pacer, not in the game, the renderer or the
+present.
+
+Cause: gbarecomp presents a frame when the game yields at VBlank, and it can only yield once the game is back in
+User/System mode outside an interrupt handler. These games do long work inside the VBlank handler when a scene
+loads. When that ran past the end of the frame, the runtime saw its frame counter two ahead, waited two frame times
+on that present, and then saw no change at the next VBlank and skipped that picture entirely. One picture stayed up
+for 33 ms and the next was never shown.
+
+Fix (gbarecomp `1b43a93` and `82a75d1` on Hyperbolic's branch): the late present is paced as the one frame it is, and
+the following picture is presented too. The game's own execution is untouched: step count, cycle count and end
+state of a route are identical with and without it. mstan's Buu's Fury and Legacy of Goku II builds show the same
+long frames at the same frame numbers, so this is in the shared engine and worth offering upstream.
+
+mstan's Legacy of Goku build pins an older engine that drops the same pictures (it presents the same number of
+frames as Hyperbolic did before the fix) but does not wait for them, so its frame times look clean while the game
+briefly runs ahead of real time.
+
+Still there in The Legacy of Goku on Hyperbolic:
+
+- Frame 272, 50 ms, once at start-up: the game runs two frames with interrupts off right after the BIOS logo and
+  cannot yield (`GBARECOMP_PRESENT_SKIP_TRACE=1` reports it at PC 0x08009702). The screen is between logos.
+- Frame 1195, 33 ms, once at the change to the title screen. Cause not found yet: it is not caught by the fix and
+  not reported by the skip trace.
+
+## Running it
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\perf\run_suite.ps1 -Game all -Label mychange
+```
+
+Each game is compared with `tools\perf\baseline_<game>.json` and the run fails when the lows are more than 2% worse
+or there are more long frames. `-SaveBaseline` replaces the baselines. `-Standalone -Exe <exe> -StandaloneDir <dir>
+-Rom <rom> -Bios <bios>` runs one game's route on a standalone port; `tools\perf\build_standalone.sh` builds mstan's
+three from source.
