@@ -32,7 +32,7 @@ target_of() {
 }
 
 for g in "${GAMES[@]}"; do
-  d="$UP/$g"; rom="$(rom_of "$g")"; target="$(target_of "$g")"
+  d="$UP/$g"; rom="$(cygpath -w "$(rom_of "$g")")"; target="$(target_of "$g")"
   echo "=== $g: recompiler"
   cmake -S "$d/gbarecomp" -B "$d/gbarecomp/build" -G Ninja -DCMAKE_BUILD_TYPE=Release > "$d/build_tool.log" 2>&1 &&
     cmake --build "$d/gbarecomp/build" --target gba_recompile >> "$d/build_tool.log" 2>&1 || { echo "$g: recompiler build failed (see $d/build_tool.log)"; continue; }
@@ -40,7 +40,7 @@ for g in "${GAMES[@]}"; do
   "$d/gbarecomp/build/gba_recompile.exe" --rom "$rom" --config "$d/game.toml" --out "$d/generated" --max-functions 65536 > "$d/regen.log" 2>&1 || { echo "$g: regen failed (see $d/regen.log)"; continue; }
   if grep -q '^hle = false' "$d/game.toml"; then
     echo "=== $g: generate the BIOS (the port's config runs the recompiled BIOS)"
-    "$d/gbarecomp/build/gba_recompile.exe" --bios "$BIOS" --config "$d/gbarecomp/bios/gba_bios.toml" --out "$d/gbarecomp/src/runtime/generated_bios" > "$d/regen_bios.log" 2>&1 || { echo "$g: BIOS regen failed (see $d/regen_bios.log)"; continue; }
+    "$d/gbarecomp/build/gba_recompile.exe" --bios "$(cygpath -w "$BIOS")" --config "$d/gbarecomp/bios/gba_bios.toml" --out "$d/gbarecomp/src/runtime/generated_bios" > "$d/regen_bios.log" 2>&1 || { echo "$g: BIOS regen failed (see $d/regen_bios.log)"; continue; }
   fi
   echo "=== $g: build"
   cmake -S "$d" -B "$d/build" -G Ninja -DCMAKE_BUILD_TYPE=Release > "$d/build_game.log" 2>&1 &&
