@@ -1,0 +1,41 @@
+format_version = 1
+id = "hyperbolic.legacy-of-goku.cheats"
+version = "1.0.0"
+name = "The Legacy of Goku Cheats"
+author = "Hyperbolic"
+description = "Optional health and energy cheats for the original USA game."
+license = "MIT"
+resolver = "declarative"
+save_compatibility = "private"
+
+# Code constants are from the USA CodeBreaker list at
+# https://almarsguides.com/retro/walkthroughs/gba/games/dragonballzthelegacyofgoku/codebreaker/
+# The device master code is not needed by the host interpreter.
+
+[[target]]
+game_id = "dragon-ball-z-legacy-of-goku-us"
+rom_sha1 = "a3c8c76742f11fc6a3f6e3fcca20992458cac0b5"
+
+[[feature]]
+id = "unlimited-health"
+name = "Unlimited Health"
+description = "Keep Goku's health at 80,000, far above anything in the game. The value can persist when you save the game."
+group = "Cheats"
+default_enabled = false
+
+[[cheat]]
+feature = "unlimited-health"
+format = "codebreaker"
+codes = ["82013270 3880", "82013272 0001"]
+
+[[feature]]
+id = "unlimited-energy"
+name = "Unlimited Energy"
+description = "Keep Goku's ki at 80,000, far above anything in the game. The value can persist when you save the game."
+group = "Cheats"
+default_enabled = false
+
+[[cheat]]
+feature = "unlimited-energy"
+format = "codebreaker"
+codes = ["82013278 3880", "8201327A 0001"]

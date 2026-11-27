@@ -1,0 +1,42 @@
+format_version = 1
+id = "hyperbolic.legacy-of-goku-ii.cheats"
+version = "1.0.0"
+name = "The Legacy of Goku II Cheats"
+author = "Hyperbolic"
+description = "Optional health and energy cheats for the original USA game."
+license = "MIT"
+resolver = "declarative"
+save_compatibility = "private"
+
+# Code constants are from the USA CodeBreaker list at
+# https://almarsguides.com/retro/walkthroughs/gba/games/dragonballzthelegacyofgoku2/codebreaker/
+# The device master code is not needed by the host interpreter. Each code is a
+# slide write over the six playable characters' records (stride 0x1C).
+
+[[target]]
+game_id = "dragon-ball-z-legacy-of-goku-ii-us"
+rom_sha1 = "18e0715dec419f3501c301511530d2edcd590f8b"
+
+[[feature]]
+id = "unlimited-health"
+name = "Unlimited Health (999 HP)"
+description = "Give every character 999 maximum HP and keep them fully healed. The raised maximum can persist when you save the game."
+group = "Cheats"
+default_enabled = false
+
+[[cheat]]
+feature = "unlimited-health"
+format = "codebreaker"
+codes = ["43000E9C 03E7", "00000006 001C", "43000E9E 03E7", "00000006 001C"]
+
+[[feature]]
+id = "unlimited-energy"
+name = "Unlimited Energy (999 EP)"
+description = "Give every character 999 maximum EP and keep their energy full. The raised maximum can persist when you save the game."
+group = "Cheats"
+default_enabled = false
+
+[[cheat]]
+feature = "unlimited-energy"
+format = "codebreaker"
+codes = ["43000EA0 03E7", "00000006 001C", "43000EA2 03E7", "00000006 001C"]
