@@ -9,6 +9,20 @@
 
 namespace gbarecomp { struct RunOptions; }
 
+// A game's colours, used by everything Hyperbolic draws for that game: its
+// card in the picker, its settings page, the build window and the in-game
+// menu. Each set is taken from that game's own screens (its text boxes, menus
+// and HUD), as plain colours: no graphics from the game are used.
+struct HbTheme {
+    unsigned background, background2;   // window, and its lower/darker shade
+    unsigned panel, panel_hovered;
+    unsigned control, control_hovered, border;
+    unsigned accent, accent_dim, accent_text;   // highlight, pressed, text on it
+    unsigned accent2;                   // second highlight
+    unsigned text, text_muted;
+    unsigned good, warn, focus_ring;
+};
+
 struct HbGame {
     const char* id;           // "buu": folder, module and file names
     const char* title;        // full title, as on the cartridge
@@ -25,7 +39,11 @@ struct HbGame {
     bool lle_bios;
     // Game-specific RunOptions (view code, widths). May be null.
     void (*configure)(gbarecomp::RunOptions& opts);
+    HbTheme theme;
 };
+
+// The theme as recomp-ui's "name;token=#RRGGBB;..." string (RunOptions::ui_theme).
+std::string hb_theme_string(const HbTheme& theme);
 
 const HbGame* hb_games();
 std::size_t hb_game_count();

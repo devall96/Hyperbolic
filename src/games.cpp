@@ -7,6 +7,8 @@
 #include "games/webfoot_audio.h"
 #include "runtime.h"
 
+#include <cstdio>
+
 namespace {
 
 // Buu's Fury: mstan's adaptive view (src/games/buu). It stays off unless the
@@ -44,16 +46,35 @@ void configure_log(gbarecomp::RunOptions& opts) {
     };
 }
 
+// The Legacy of Goku: royal-blue text boxes with yellow lettering, the orange
+// of the HUD's lightning mark.
+constexpr HbTheme kThemeLog = {
+    0x05082B, 0x0A1150, 0x0E1A78, 0x1626A0, 0x152292, 0x1D30B8, 0x3C58E0,
+    0xF8D830, 0xC8A410, 0x05082B, 0xF08828, 0xF4F6FF, 0xA4B0E8, 0x80E8A0, 0xF0A060, 0xFFF080,
+};
+// The Legacy of Goku II: steel-blue menu panels on a violet starfield, gold
+// markers, the pale cyan of its frames.
+constexpr HbTheme kThemeLog2 = {
+    0x160A2E, 0x241048, 0x22406C, 0x2C5488, 0x2A4C7C, 0x386498, 0x68A8E0,
+    0xF0B428, 0xC08810, 0x160A2E, 0x70D0F8, 0xEEF4FF, 0xA8B8D8, 0x80E8B0, 0xF09868, 0xFFE070,
+};
+// Buu's Fury: green scan-line text boxes in gold frames, with the pink of its
+// title screen as the second colour.
+constexpr HbTheme kThemeBuu = {
+    0x08140A, 0x102414, 0x163A1C, 0x1E4C26, 0x1C4422, 0x285C30, 0xC8A020,
+    0xF4C828, 0xC09810, 0x08140A, 0xF878B8, 0xF2F6E4, 0xA8C0A0, 0x90F0A0, 0xF0A070, 0xFFE880,
+};
+
 const HbGame kGames[] = {
     {"log", "Dragon Ball Z: The Legacy of Goku", "The Legacy of Goku", "2002", "ALGE",
      "a3c8c76742f11fc6a3f6e3fcca20992458cac0b5", 0xD47CCFF4u,
-     "dragon-ball-z-legacy-of-goku-us", true, true, &configure_log},
+     "dragon-ball-z-legacy-of-goku-us", true, true, &configure_log, kThemeLog},
     {"log2", "Dragon Ball Z: The Legacy of Goku II", "The Legacy of Goku II", "2003", "ALFE",
      "18e0715dec419f3501c301511530d2edcd590f8b", 0x204142E1u,
-     "dragon-ball-z-legacy-of-goku-ii-us", true, true, &configure_log2},
+     "dragon-ball-z-legacy-of-goku-ii-us", true, true, &configure_log2, kThemeLog2},
     {"buu", "Dragon Ball Z: Buu's Fury", "Buu's Fury", "2004", "BG3E",
      "f1c4b07554d2a3b1ad2f325307051e775ce68087", 0x01C1707Fu,
-     "dragon-ball-z-buus-fury-us", true, false, &configure_buu},
+     "dragon-ball-z-buus-fury-us", true, false, &configure_buu, kThemeBuu},
 };
 
 }  // namespace
@@ -71,6 +92,20 @@ const HbGame* hb_game_for_sha1(const std::string& sha1) {
     for (const HbGame& g : kGames)
         if (sha1 == g.sha1) return &g;
     return nullptr;
+}
+
+std::string hb_theme_string(const HbTheme& t) {
+    char buf[640];
+    std::snprintf(buf, sizeof(buf),
+                  "gba;background=#%06X;background2=#%06X;panel=#%06X;panel_hovered=#%06X"
+                  ";control=#%06X;control_hovered=#%06X;border=#%06X"
+                  ";accent=#%06X;accent_dim=#%06X;accent_text=#%06X;accent2=#%06X"
+                  ";text=#%06X;text_muted=#%06X;good=#%06X;warn=#%06X;focus_ring=#%06X"
+                  ";scanlines=0;row_height=52;font_body=20;font_title=40;font_small=14",
+                  t.background, t.background2, t.panel, t.panel_hovered, t.control,
+                  t.control_hovered, t.border, t.accent, t.accent_dim, t.accent_text, t.accent2,
+                  t.text, t.text_muted, t.good, t.warn, t.focus_ring);
+    return buf;
 }
 
 std::string hb_game_config(const HbGame& game) {

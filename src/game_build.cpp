@@ -72,7 +72,7 @@ std::string trim(std::string s) {
 
 // FNV-1a of the parts of the game's config the recompiler reads: a new
 // function map rebuilds the module, a new window title or colour setting
-// ([video], [runtime], and the file paths) does not.
+// ([video], [audio], [runtime], and the file paths) does not.
 std::string config_id(const HbBuildPaths& paths) {
     std::istringstream in(read_text(fs::u8path(paths.config)));
     unsigned long long h = 1469598103934665603ull;
@@ -84,7 +84,8 @@ std::string config_id(const HbBuildPaths& paths) {
         if (at == std::string::npos || line[at] == '#') continue;
         if (line[at] == '[' && line.compare(at, 2, "[[") != 0)
             skip = line.compare(at, 7, "[video]") == 0 || line.compare(at, 9, "[runtime]") == 0 ||
-                   line.compare(at, 5, "[rom]") == 0 || line.compare(at, 6, "[save]") == 0;
+                   line.compare(at, 5, "[rom]") == 0 || line.compare(at, 6, "[save]") == 0 ||
+                   line.compare(at, 7, "[audio]") == 0;
         else if (line[at] == '[')
             skip = false;
         if (skip) continue;

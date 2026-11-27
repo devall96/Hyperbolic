@@ -56,11 +56,12 @@ bool run_headless(const std::function<bool(const HbProgress&, std::string*)>& jo
 }  // namespace
 
 bool hb_run_build_screen(const std::function<bool(const HbProgress&, std::string*)>& job,
-                         const std::string& game_title, const std::string& log_path,
-                         std::string* error) {
+                         const std::string& game_title, const HbTheme& theme,
+                         const std::string& log_path, std::string* error) {
 #if !defined(GBAGAME_RECOMP_UI)
     (void)log_path;
     (void)game_title;
+    (void)theme;
     return run_headless(job, error);
 #else
     if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) return run_headless(job, error);
@@ -108,19 +109,22 @@ bool hb_run_build_screen(const std::function<bool(const HbProgress&, std::string
             title = io.Fonts->AddFontFromFileTTF(title_ttf.c_str(), 34.0f, nullptr,
                                                  io.Fonts->GetGlyphRangesDefault());
     }
-    // Hyperbolic's colours (src/main.cpp ui_theme).
+    // The colours of the game being built (src/games.cpp).
+    auto colour = [](unsigned hex) {
+        return ImVec4(((hex >> 16) & 0xFF) / 255.f, ((hex >> 8) & 0xFF) / 255.f, (hex & 0xFF) / 255.f, 1.0f);
+    };
     ImGuiStyle& style = ImGui::GetStyle();
     style.WindowRounding = 0.0f;
     style.FrameRounding = 6.0f;
-    style.Colors[ImGuiCol_WindowBg] = ImVec4(0x0B / 255.f, 0x0B / 255.f, 0x1A / 255.f, 1.0f);
-    style.Colors[ImGuiCol_Text] = ImVec4(0xF2 / 255.f, 0xEE / 255.f, 0xE6 / 255.f, 1.0f);
-    style.Colors[ImGuiCol_FrameBg] = ImVec4(0x22 / 255.f, 0x22 / 255.f, 0x3F / 255.f, 1.0f);
-    style.Colors[ImGuiCol_PlotHistogram] = ImVec4(0xFF / 255.f, 0x8A / 255.f, 0x1F / 255.f, 1.0f);
-    style.Colors[ImGuiCol_Button] = ImVec4(0x22 / 255.f, 0x22 / 255.f, 0x3F / 255.f, 1.0f);
-    style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0x2E / 255.f, 0x2E / 255.f, 0x55 / 255.f, 1.0f);
-    style.Colors[ImGuiCol_ButtonActive] = ImVec4(0xC7 / 255.f, 0x65 / 255.f, 0x0F / 255.f, 1.0f);
-    const ImVec4 muted(0x9A / 255.f, 0x96 / 255.f, 0xB0 / 255.f, 1.0f);
-    const ImVec4 warn(0xF0 / 255.f, 0xA0 / 255.f, 0x70 / 255.f, 1.0f);
+    style.Colors[ImGuiCol_WindowBg] = colour(theme.background);
+    style.Colors[ImGuiCol_Text] = colour(theme.text);
+    style.Colors[ImGuiCol_FrameBg] = colour(theme.control);
+    style.Colors[ImGuiCol_PlotHistogram] = colour(theme.accent);
+    style.Colors[ImGuiCol_Button] = colour(theme.control);
+    style.Colors[ImGuiCol_ButtonHovered] = colour(theme.control_hovered);
+    style.Colors[ImGuiCol_ButtonActive] = colour(theme.accent_dim);
+    const ImVec4 muted = colour(theme.text_muted);
+    const ImVec4 warn = colour(theme.warn);
     ImGui_ImplSDL2_InitForOpenGL(window, gl);
     ImGui_ImplOpenGL3_Init("#version 150");
 
@@ -211,7 +215,8 @@ bool hb_run_build_screen(const std::function<bool(const HbProgress&, std::string
         int w = 0, h = 0;
         SDL_GL_GetDrawableSize(window, &w, &h);
         glViewport(0, 0, w, h);
-        glClearColor(0x0B / 255.f, 0x0B / 255.f, 0x1A / 255.f, 1.0f);
+        glClearColor(((theme.background >> 16) & 0xFF) / 255.f, ((theme.background >> 8) & 0xFF) / 255.f,
+                     (theme.background & 0xFF) / 255.f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         SDL_GL_SwapWindow(window);

@@ -7,6 +7,7 @@
 #include <string>
 
 #include "game_build.h"
+#include "games.h"
 
 // Runs `job` on a worker thread while a small window shows its progress.
 // Returns the job's result. On failure the window stays up with the error (and
@@ -14,5 +15,5 @@
 // it is empty when the player closed the window (the game then just quits).
 // `game_title` names the game being built.
 bool hb_run_build_screen(const std::function<bool(const HbProgress&, std::string*)>& job,
-                         const std::string& game_title, const std::string& log_path,
-                         std::string* error);
+                         const std::string& game_title, const HbTheme& theme,
+                         const std::string& log_path, std::string* error);

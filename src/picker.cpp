@@ -133,8 +133,6 @@ constexpr unsigned kBg = 0x0B0B1A, kPanel = 0x15152B, kPanelHi = 0x1E1E3C, kText
                    kMuted = 0x9A96B0, kAccent = 0xFF8A1F, kGold = 0xFFD23F, kGood = 0x7BE0B0,
                    kWarn = 0xF0A070;
 
-// One accent per card, so the three are told apart at a glance.
-constexpr unsigned kCardAccent[] = {0x3FA7FF, 0x8E6BFF, 0xFF5FA2};
 
 // The mark on each card: the two branches of a hyperbola and its asymptotes.
 void draw_hyperbola(ImDrawList* dl, ImVec2 centre, float size, ImU32 colour, ImU32 faint,
@@ -399,24 +397,29 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
             ImGui::PopID();
             const bool on = i == selected;
             const bool dim = c.state == CardState::ComingSoon;
-            const unsigned accent = kCardAccent[i % 3];
-            dl->AddRectFilled(p0, p1, rgba(on ? kPanelHi : kPanel), 14.0f);
+            // Each card wears its game's colours (src/games.cpp).
+            const HbTheme& th = c.game->theme;
+            const unsigned accent = th.accent;
+            dl->AddRectFilled(p0, p1, rgba(on ? th.panel_hovered : th.panel, dim ? 0.5f : 1.0f), 14.0f);
+            dl->AddRect(p0, p1, rgba(th.border, on ? 0.0f : 0.45f), 14.0f, 0, 1.5f);
             // The art panel: a soft wash of the card's colour with the mark.
             const ImVec2 a0(p0.x + 14, p0.y + 14), a1(p1.x - 14, p0.y + card_h * 0.48f);
-            dl->AddRectFilledMultiColor(a0, a1, rgba(accent, dim ? 0.10f : 0.34f),
-                                        rgba(accent, dim ? 0.05f : 0.12f), rgba(kBg, 0.6f),
-                                        rgba(kBg, 0.6f));
+            dl->AddRectFilledMultiColor(a0, a1, rgba(th.background2), rgba(th.background2),
+                                        rgba(th.background), rgba(th.background));
+            dl->AddRectFilledMultiColor(a0, a1, rgba(th.accent2, dim ? 0.06f : 0.22f),
+                                        rgba(accent, dim ? 0.04f : 0.14f), rgba(th.background, 0.0f),
+                                        rgba(th.background, 0.0f));
             dl->PushClipRect(a0, a1, true);
             draw_hyperbola(dl, ImVec2((a0.x + a1.x) * 0.5f, (a0.y + a1.y) * 0.5f),
                            (a1.y - a0.y) * 0.62f, rgba(accent, dim ? 0.35f : 1.0f),
-                           rgba(kText, dim ? 0.06f : 0.14f), 4.0f);
+                           rgba(th.accent2, dim ? 0.10f : 0.45f), 4.0f);
             dl->PopClipRect();
-            if (on) dl->AddRect(p0, p1, rgba(kAccent), 14.0f, 0, 3.0f);
+            if (on) dl->AddRect(p0, p1, rgba(th.focus_ring), 14.0f, 0, 3.0f);
 
             float y = a1.y + 18;
             if (title) ImGui::PushFont(title);
             dl->PushClipRect(ImVec2(p0.x + 18, y), ImVec2(p1.x - 14, p1.y), true);
-            dl->AddText(nullptr, 0.0f, ImVec2(p0.x + 20, y), rgba(kText, dim ? 0.55f : 1.0f),
+            dl->AddText(nullptr, 0.0f, ImVec2(p0.x + 20, y), rgba(th.text, dim ? 0.55f : 1.0f),
                         c.game->short_title, nullptr, card_w - 40);
             const float title_h =
                 ImGui::CalcTextSize(c.game->short_title, nullptr, false, card_w - 40).y;
@@ -426,18 +429,18 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
             char line[96];
             std::snprintf(line, sizeof(line), "Game Boy Advance, %s  |  %s", c.game->year,
                           c.game->game_code);
-            dl->AddText(ImVec2(p0.x + 20, y), rgba(kMuted), line);
+            dl->AddText(ImVec2(p0.x + 20, y), rgba(th.text_muted), line);
             y += 30;
-            const unsigned chip = c.state == CardState::Ready ? kGood
-                                  : c.state == CardState::ComingSoon ? kMuted
-                                  : c.state == CardState::ReadyToBuild ? kGold : kWarn;
+            const unsigned chip = c.state == CardState::Ready ? th.good
+                                  : c.state == CardState::ComingSoon ? th.text_muted
+                                  : c.state == CardState::ReadyToBuild ? th.accent : th.warn;
             const ImVec2 chip_size = ImGui::CalcTextSize(state_text(c.state));
             dl->AddRectFilled(ImVec2(p0.x + 20, y), ImVec2(p0.x + 36 + chip_size.x, y + 26),
                               rgba(chip, 0.16f), 13.0f);
             dl->AddText(ImVec2(p0.x + 28, y + 4), rgba(chip), state_text(c.state));
             y += 38;
             if (on)
-                dl->AddText(nullptr, 0.0f, ImVec2(p0.x + 20, y), rgba(kMuted),
+                dl->AddText(nullptr, 0.0f, ImVec2(p0.x + 20, y), rgba(th.text_muted),
                             state_hint(c.state), nullptr, card_w - 40);
             if (small) ImGui::PopFont();
             dl->PopClipRect();
