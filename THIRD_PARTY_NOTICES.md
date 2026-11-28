@@ -22,6 +22,7 @@ Copyright (c) 2026 Matthew Stanley (https://1379.tech)
 | --- | --- | --- |
 | [TempleFrog](https://github.com/devall96/TempleFrog) by devall96 | The layout of this project, building a game from the player's ROM, the packaging and performance tools | MIT |
 | [SDL2](https://libsdl.org) | Window, input, audio | zlib |
+| [hqx](https://github.com/grom358/hqx) (commit `a1c7d41`, via gbarecomp `third_party/hqx`) | Graphics > Upscaling (HQ2x, HQ3x, HQ4x) | LGPL-2.1-or-later. Built unchanged as the separate `gbarecomp-hqx.dll`, which you may replace with your own build; its complete source, build file and licence are in `third-party/hqx` next to the program |
 | MinGW-w64 runtime (`libstdc++-6.dll`, `libgcc_s_seh-1.dll`, `libwinpthread-1.dll`) | C++ runtime | GPL-3.0 with the GCC Runtime Library Exception; winpthreads: MIT/BSD |
 | [Dear ImGui](https://github.com/ocornut/imgui) (inside recomp-ui) | UI drawing | MIT |
 | [Kanit](https://github.com/cadsondemak/kanit) by Cadson Demak | Menu and website text | SIL OFL 1.1 (`third_party/fonts/Kanit/OFL.txt`) |

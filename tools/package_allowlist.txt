@@ -10,6 +10,9 @@ SDL2\.dll
 libgcc_s_seh-1\.dll
 libstdc\+\+-6\.dll
 libwinpthread-1\.dll
+# Graphics > Upscaling: the hqx library (LGPL-2.1+), a replaceable DLL, and its source.
+gbarecomp-hqx\.dll
+third-party/hqx/(AUTHORS|COPYING|README\.md|CMakeLists\.txt|common\.h|hqx\.h|init\.c|hq[234]x\.c)
 
 # Documents and licences.
 README\.txt

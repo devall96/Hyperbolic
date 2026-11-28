@@ -11,7 +11,7 @@
 - **One launcher for three games.** Drop your BIOS and `.gba` files on the window; Hyperbolic works out which is which by SHA-1. Settings and controls are shared, saves are per game.
 - **Each game built on your PC.** The first start of a game recompiles your ROM and compiles it with the game kit in the download (a minute or two, once). The download holds no code, art or sound from any game or from the BIOS, and every package is checked for that before release.
 - **Enhanced audio** for all three, music and effects: a new floating-point mixer for the games' own sound engine, with clean resampling and cleaned-up samples. One switch in the Audio menu.
-- **A resolution choice**, integer scaling, sharp bilinear, scanlines, LCD grid, ghosting, and blurred or black side bars.
+- **Upscaling** (HQ2x, HQ3x, HQ4x) that redraws the pixel art with smooth edges, **a resolution choice** (also for exclusive fullscreen), integer scaling, sharp bilinear, scanlines, LCD grid, ghosting, and blurred or black side bars.
 - **Save states, rewind and fast-forward.**
 - **Widescreen (experimental)** and **cheats**, from mstan's ports plus new cheats for the first two games. All off by default.
 - **Each game in its own colours**, in the picker, the settings page and the in-game menu, with a card picture made from your ROM.
