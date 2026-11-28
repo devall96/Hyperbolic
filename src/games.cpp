@@ -14,7 +14,7 @@ namespace {
 // Buu's Fury: mstan's adaptive view (src/games/buu). It stays off unless the
 // player turns the Mods feature on; at 240 px the game runs as on the console.
 void configure_buu(gbarecomp::RunOptions& opts) {
-    opts.mod_owns_adaptive_view = true;
+    opts.mod_owns_adaptive_view = false;   // Display > Widescreen decides (config.ini adaptive_view)
     opts.max_view_width = 480;
     opts.max_resize_view_width = 480;
     opts.resize_driven_view = true;
@@ -24,7 +24,7 @@ void configure_buu(gbarecomp::RunOptions& opts) {
 
 // The Legacy of Goku II: mstan's adaptive view (src/games/log2), off by default.
 void configure_log2(gbarecomp::RunOptions& opts) {
-    opts.mod_owns_adaptive_view = true;
+    opts.mod_owns_adaptive_view = false;   // Display > Widescreen decides (config.ini adaptive_view)
     opts.max_view_width = 480;
     opts.max_resize_view_width = 480;
     opts.resize_driven_view = true;
@@ -35,7 +35,7 @@ void configure_log2(gbarecomp::RunOptions& opts) {
 // The Legacy of Goku: mstan's adaptive view (src/games/log), off by default.
 // Scenes without authored margins ask for the native picture with black bars.
 void configure_log(gbarecomp::RunOptions& opts) {
-    opts.mod_owns_adaptive_view = true;
+    opts.mod_owns_adaptive_view = false;   // Display > Widescreen decides (config.ini adaptive_view)
     opts.max_view_width = 480;
     opts.max_resize_view_width = 480;
     opts.resize_driven_view = true;

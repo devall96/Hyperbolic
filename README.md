@@ -77,8 +77,10 @@ each game's code is translated ahead of time into a native PC program with
   and HQ4x upscaling, integer scaling, sharp bilinear, scanlines, LCD grid and ghosting, and blurred or black side
   bars.
 - **Save states, rewind and fast-forward**, and keyboard or controller with rebinding.
-- **Widescreen (experimental)** and **cheats** for each game, from mstan's ports plus new cheats for the first two
-  games. All off by default.
+- **Widescreen (experimental)**: Display > View mode in the in-game menu or the settings page, off by default (mstan's
+  adaptive view for all three games).
+- **Cheats** on each game's CHEATS page, from mstan's ports plus new cheats for the first two games. All off by
+  default, and they change your save permanently (see the warning on that page).
 - **Each game in its own colours** in the picker, the settings page and the in-game menu. The picture on each card
   is made from your ROM on your PC.
 - **Frame times measured, not guessed:** every presented frame of each game's opening route is timed, and changes

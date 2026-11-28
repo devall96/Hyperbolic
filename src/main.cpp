@@ -452,7 +452,12 @@ int run_one_game(const HbGame& game, std::vector<std::string> args, std::string 
     opts.desktop_entry_icon_png = "assets/img/icon.png";
 
     opts.launcher_expose_widescreen = false;
-    opts.launcher_expose_adaptive_view = false;
+    // Widescreen (mstan's adaptive view) is Display > Widescreen in the
+    // in-game menu and on the settings page, shared by the three games
+    // (config.ini adaptive_view), off by default.
+    opts.launcher_expose_adaptive_view = true;
+    opts.ui_native_view_label = "Off";
+    opts.ui_adaptive_view_label = "Widescreen";
     opts.freely_resizable_window = true;
     opts.ambient_bars_default = true;
     opts.expose_assist_tools = true;
