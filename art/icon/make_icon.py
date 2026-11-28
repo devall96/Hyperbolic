@@ -1,70 +1,62 @@
 #!/usr/bin/env python3
-"""Draws Hyperbolic's icon: the two branches of a hyperbola on deep indigo.
+"""Builds Hyperbolic's icon set from the beam-clash artwork.
 
     python art/icon/make_icon.py
 
-Original art, made from this script alone (needs Pillow). Writes
-hyperbolic_<size>.png, hyperbolic.ico and brand_game.tga next to the script.
+Source: art/icon/source/beam_clash_gemini.jpg, 1024 x 1024, generated with
+Google Gemini on 28 Nov 2026 at devall96's direction (two energy beams curving
+in like the arms of a hyperbola and meeting in a burst; prompt in
+art/icon/source/README.md). This script only crops it to a rounded square and
+scales it. Writes hyperbolic_<size>.png, hyperbolic.ico and brand_game.tga next
+to the script. Needs Pillow.
 """
-import math
 import os
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BG_TOP, BG_BOTTOM = (0x1E, 0x1E, 0x3C), (0x0B, 0x0B, 0x1A)
-ORANGE, GOLD = (0xFF, 0x8A, 0x1F), (0xFF, 0xD2, 0x3F)
+SOURCE = os.path.join(HERE, "source", "beam_clash_gemini.jpg")
+# Crop a little in from the edges: the beams' outer tails are faint and the
+# burst should sit larger in small icons.
+ZOOM = 1.12
 
 
-def lerp(a, b, t):
-    return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
+def master():
+    src = Image.open(SOURCE).convert("RGB")
+    w, h = src.size
+    side = round(min(w, h) / ZOOM)
+    left, top = (w - side) // 2, (h - side) // 2
+    return src.crop((left, top, left + side, top + side))
 
 
-def draw(size):
-    ss = 4  # supersample
+def draw(art, size):
+    ss = 4
     n = size * ss
-    img = Image.new("RGBA", (n, n), (0, 0, 0, 0))
-    # Rounded square with a vertical gradient.
-    grad = Image.new("RGBA", (n, n))
-    gd = ImageDraw.Draw(grad)
-    for y in range(n):
-        gd.line([(0, y), (n, y)], fill=lerp(BG_TOP, BG_BOTTOM, y / (n - 1)) + (255,))
+    img = art.resize((n, n), Image.LANCZOS)
+    if size <= 48:
+        # Small sizes: lift the glow so the beams don't go muddy.
+        img = ImageEnhance.Contrast(img).enhance(1.15)
+        img = ImageEnhance.Brightness(img).enhance(1.1)
     mask = Image.new("L", (n, n), 0)
     ImageDraw.Draw(mask).rounded_rectangle([0, 0, n - 1, n - 1], radius=round(n * 0.22), fill=255)
-    img.paste(grad, (0, 0), mask)
-    d = ImageDraw.Draw(img)
-    c = n / 2
-    half = n * 0.36
-    # Asymptotes, faint.
-    w_thin = max(1, round(n * 0.012))
-    faint = (0x9A, 0x96, 0xB0, 110)
-    d.line([(c - half, c - half), (c + half, c + half)], fill=faint, width=w_thin)
-    d.line([(c - half, c + half), (c + half, c - half)], fill=faint, width=w_thin)
-    # Branches: x = a cosh t, y = a sinh t, coloured gold at the vertex to orange at the tips.
-    a = n * 0.115
-    w = max(2, round(n * 0.062))
-    steps = 160
-    tmax = math.acosh(half / a)
-    for side in (-1, 1):
-        pts = []
-        for i in range(steps + 1):
-            t = -tmax + 2 * tmax * i / steps
-            pts.append((c + side * a * math.cosh(t), c + a * math.sinh(t), abs(t) / tmax))
-        for (x0, y0, u0), (x1, y1, _) in zip(pts, pts[1:]):
-            d.line([(x0, y0), (x1, y1)], fill=lerp(GOLD, ORANGE, u0) + (255,), width=w)
-        for x, y, u in pts:
-            r = w / 2
-            d.ellipse([x - r, y - r, x + r, y + r], fill=lerp(GOLD, ORANGE, u) + (255,))
-    return img.resize((size, size), Image.LANCZOS)
+    out = img.convert("RGBA")
+    out.putalpha(mask)
+    out = out.resize((size, size), Image.LANCZOS)
+    if size <= 48:
+        out = out.filter(ImageFilter.UnsharpMask(radius=1, percent=60, threshold=2))
+    return out
 
 
 def main():
+    art = master()
     sizes = [16, 32, 48, 64, 128, 256, 512, 1024]
-    images = {s: draw(s) for s in sizes}
+    images = {s: draw(art, s) for s in sizes}
     for s, im in images.items():
         im.save(os.path.join(HERE, "hyperbolic_%d.png" % s))
+    # Each .ico size from its own render, not one image scaled by Pillow.
     images[256].save(os.path.join(HERE, "hyperbolic.ico"),
-                     sizes=[(s, s) for s in (16, 32, 48, 64, 128, 256)])
+                     sizes=[(s, s) for s in (16, 32, 48, 64, 128, 256)],
+                     append_images=[images[s] for s in (16, 32, 48, 64, 128)])
     images[256].save(os.path.join(HERE, "brand_game.tga"))
     print("icon written to", HERE)
 

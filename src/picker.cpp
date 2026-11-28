@@ -138,20 +138,21 @@ struct ArtTexture {
 bool load_tga(const fs::path& path, ArtTexture& out) {
     std::ifstream in(path, std::ios::binary);
     std::vector<unsigned char> d((std::istreambuf_iterator<char>(in)), {});
-    if (d.size() < 18 || d[2] != 2 || d[16] != 24) return false;
+    if (d.size() < 18 || d[2] != 2 || (d[16] != 24 && d[16] != 32)) return false;
+    const int bpp = d[16] / 8;
     const int w = d[12] | (d[13] << 8), h = d[14] | (d[15] << 8);
     const std::size_t off = 18u + d[0];
-    if (w <= 0 || h <= 0 || d.size() < off + static_cast<std::size_t>(w) * h * 3) return false;
+    if (w <= 0 || h <= 0 || d.size() < off + static_cast<std::size_t>(w) * h * bpp) return false;
     const bool top_down = (d[17] & 0x20) != 0;
     std::vector<unsigned char> rgba(static_cast<std::size_t>(w) * h * 4);
     for (int y = 0; y < h; ++y) {
-        const unsigned char* src = d.data() + off + static_cast<std::size_t>(top_down ? y : h - 1 - y) * w * 3;
+        const unsigned char* src = d.data() + off + static_cast<std::size_t>(top_down ? y : h - 1 - y) * w * bpp;
         unsigned char* dst = rgba.data() + static_cast<std::size_t>(y) * w * 4;
         for (int x = 0; x < w; ++x) {
-            dst[x * 4 + 0] = src[x * 3 + 2];
-            dst[x * 4 + 1] = src[x * 3 + 1];
-            dst[x * 4 + 2] = src[x * 3 + 0];
-            dst[x * 4 + 3] = 255;
+            dst[x * 4 + 0] = src[x * bpp + 2];
+            dst[x * 4 + 1] = src[x * bpp + 1];
+            dst[x * 4 + 2] = src[x * bpp + 0];
+            dst[x * 4 + 3] = bpp == 4 ? src[x * bpp + 3] : 255;
         }
     }
     if (!out.id) glGenTextures(1, &out.id);
@@ -349,6 +350,9 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
     // second each, no window). A card shows its mark until its art is ready.
     std::vector<ArtTexture> art(cards.size());
     std::vector<std::atomic<int>> art_made(cards.size());
+    // The app icon for the header (art/icon/make_icon.py, staged as brand_game.tga).
+    ArtTexture icon_tex;
+    load_tga(fs::u8path(exe_dir) / "assets" / "img" / "brand_game.tga", icon_tex);
     for (std::size_t i = 0; i < cards.size(); ++i) {
         art_made[i] = 0;
         // HYPERBOLIC_NO_BOXART=1 shows the cards with Hyperbolic's own marks only
@@ -462,7 +466,13 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
 
         // Header: the mark and the name.
         const float margin = 40.0f;
-        draw_hyperbola(dl, ImVec2(margin + 26, 58), 26, rgba(kAccent), rgba(kMuted, 0.35f), 3.0f);
+        if (icon_tex.id) {
+            dl->AddImageRounded((ImTextureID)(intptr_t)icon_tex.id, ImVec2(margin, 32),
+                                ImVec2(margin + 52, 84), ImVec2(0, 0), ImVec2(1, 1),
+                                IM_COL32_WHITE, 11.0f);
+        } else {
+            draw_hyperbola(dl, ImVec2(margin + 26, 58), 26, rgba(kAccent), rgba(kMuted, 0.35f), 3.0f);
+        }
         if (big) ImGui::PushFont(big);
         dl->AddText(ImVec2(margin + 66, 32), rgba(kText), "Hyperbolic");
         if (big) ImGui::PopFont();
@@ -607,6 +617,7 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
     art_worker.join();
     for (ArtTexture& t : art)
         if (t.id) glDeleteTextures(1, &t.id);
+    if (icon_tex.id) glDeleteTextures(1, &icon_tex.id);
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL2_Shutdown();
     ImGui::DestroyContext(ctx);

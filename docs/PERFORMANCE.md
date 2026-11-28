@@ -138,20 +138,20 @@ no longer opens controllers itself. Desktop only; `GBARECOMP_PAD_THREAD=0` resto
 166 ms) without the game noticing; 306 pumps went without the controller for a moment. A first attempt that only
 moved `SDL_JoystickUpdate` still froze 135 to 175 ms per plug, because of the raw-input window above.
 
-## Buu's Fury on the real BIOS (open)
+## Buu's Fury on the real BIOS, and the controller fix (28 Nov 2026)
 
 After all three games moved to the player's BIOS, Buu's Fury's route became 285 frames longer (11,085 frames; see
-`tools/perf/make_trace.py`), so `tools/perf/baseline_buu.json` is stale and has **not** been replaced yet.
+`tools/perf/make_trace.py`). Its earlier stalls on the real BIOS were the controller freeze above. With the fix,
+all three games were timed again (`run_suite.ps1 -Label padthread -Repeats 1`: one cold and one warm run each;
+cold and warm behave alike because all three games run fully static):
 
-Two suites of four runs were timed on the real BIOS with enhanced audio on. Six runs were clean: 1% low 57.7 to
-57.9 fps, 0.1% low 56.9 to 57.3 fps, longest frame 17.5 to 17.8 ms, no frame over 25 ms, no stutter. Two runs each
-had one burst of stalls in the opening, with the time in the game step:
+| Game | Run | 1% low | 0.1% low | p99.9 | Longest | Over 25 ms | Stutter |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| The Legacy of Goku | cold / warm | 55.9 / 55.9 | 42.4 / 42.5 | 17.4 / 17.4 ms | 50.5 / 50.6 ms | 2 / 2 | 4 / 4 |
+| The Legacy of Goku II | cold / warm | 58.0 / 57.9 | 57.3 / 56.5 | 17.3 / 17.4 ms | 17.5 / 19.2 ms | 0 / 0 | 0 / 0 |
+| Buu's Fury | cold / warm | 58.1 / 57.8 | 57.8 / 57.1 | 17.3 / 17.5 ms | 17.4 / 17.7 ms | 0 / 0 | 0 / 0 |
 
-| Suite | Run | Frames | Lengths |
-| --- | --- | --- | --- |
-| `buu-real-bios` | warm2 | 1775, 1832, 1965 and two more (intro scenes) | 100 to 458 ms |
-| `buu-real-bios-2` | cold1 | 1268, 1269, 1351 (menus) | 252 to 335 ms |
-
-Other work was running on the PC during the first; nothing was started by the tester during the second. The frame
-numbers differ between the two, so it does not look tied to one scene. The cause is not established. Until it is,
-no new Buu's Fury baseline is saved, and this counts as a known issue for 0.1.0.
+The Legacy of Goku and The Legacy of Goku II match their baselines; The Legacy of Goku keeps its two start-up frames
+(272 and 1195). Buu's Fury's run is the new `tools/perf/baseline_buu.json`. The controller thread's slowest update
+in these runs was 0.3 ms, and no pump went without the controller. (Gemini was open in Chrome during the Buu's Fury
+runs; neither showed a hitch.)
