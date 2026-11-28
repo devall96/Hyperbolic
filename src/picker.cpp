@@ -291,6 +291,14 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
                                           SDL_WINDOWPOS_CENTERED, 1120, 630,
                                           SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI |
                                               SDL_WINDOW_RESIZABLE);
+    // To the front with keyboard focus, as recomp-ui's launcher does: started
+    // from a shortcut or another program Windows can open it behind, and SDL
+    // ignores controllers until the window has focus.
+    if (window && !std::getenv("HYPERBOLIC_PICKER_FRAMES")) {
+        SDL_SetHint(SDL_HINT_FORCE_RAISEWINDOW, "1");
+        SDL_RaiseWindow(window);
+        SDL_SetHint(SDL_HINT_FORCE_RAISEWINDOW, "0");
+    }
     SDL_GLContext gl = window ? SDL_GL_CreateContext(window) : nullptr;
     if (!window || !gl) {
         std::fprintf(stderr, "[hyperbolic] could not open the picker window: %s\n", SDL_GetError());
