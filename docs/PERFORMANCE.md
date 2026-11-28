@@ -105,6 +105,27 @@ suite or in four more runs afterwards. Audio clips were being played on the PC d
 established. An earlier, similar one-off in The Legacy of Goku II (13 frames over 25 ms in one run, while other
 work was running on the PC) did not repeat in eight later runs either.
 
+## Controller plug and unplug freezes the game (found 28 Nov 2026, not fixed)
+
+The Buu's Fury stalls on the real BIOS were not the game. Two of eight timed runs had bursts of 0.25 to 0.46 s
+freezes in the first minute; twenty more runs of the same opening (`tools/perf/stall_hunt.py`, 12 uncapped and 8
+real time) had none. Windows logged the DualSense dropping off USB ("surprise removed", Kernel-PnP event 1010) at
+16:31:15 on 27 Nov, the same second as the second burst (16:31:15 to 16:31:18). The first burst (about 16:25:03 to
+16:25:11) has no device event; other work was running on the PC then, so its cause is not proven.
+
+Confirmed on purpose: a 2-minute real-time run while the DualSense's USB cable was pulled and plugged back several
+times (`stall_hunt.py --runs 1 --frames 7500 --label unplug-before`) had **71 freezes of 130 to 196 ms** (3.1 s in
+all), several after each plug or unplug and spread over a few seconds, and 277 ms of audio running dry.
+
+Why: the engine pumps SDL events from inside the game step every 512 dispatched blocks
+(`gbarecomp/src/runtime/runtime.cpp`, `pump_host_input()` in the dispatch loop) as well as once per frame. After a
+device change SDL 2.32 re-scans game devices (HIDAPI, DirectInput, RawInput, XInput) during the next event pump, on
+that thread, which is the game thread. The frame-phase CSV books it as game time (`guest_us`). The same happens in
+mstan's own builds; it is the shared engine, not Hyperbolic's code.
+
+Until it is fixed, a Buu's Fury baseline on the real BIOS is still not saved (six clean runs of eight so far), and
+timed runs should be checked against the Kernel-PnP log for device changes.
+
 ## Buu's Fury on the real BIOS (open)
 
 After all three games moved to the player's BIOS, Buu's Fury's route became 285 frames longer (11,085 frames; see
