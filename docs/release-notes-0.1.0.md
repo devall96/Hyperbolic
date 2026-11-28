@@ -3,7 +3,7 @@
 > [!TIP]
 > ### ⬇️ Download
 > **Windows:** [**Hyperbolic-0.1.0-windows-x64.zip**](https://github.com/devall96/Hyperbolic/releases/download/v0.1.0/Hyperbolic-0.1.0-windows-x64.zip). Unzip it anywhere you can write to, add your ROMs and BIOS, run `Hyperbolic.exe`.
-> Windows only for now.
+> Windows only for now. With **[RecompLauncher](https://recomplauncher.com)**: install Hyperbolic there, pick each game's ROM on its setup screen, and the three games show up as three tiles.
 
 **The first release.** Hyperbolic plays *Dragon Ball Z: The Legacy of Goku*, *The Legacy of Goku II* and *Buu's Fury* on Windows from one launcher, as static recompilations built from **your own ROMs and BIOS, on your PC**. It stands on [Matthew Stanley's](https://github.com/mstan) gbarecomp, recomp-ui and his ports of all three games.
 
