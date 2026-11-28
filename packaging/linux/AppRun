@@ -56,5 +56,8 @@ export RECOMP_HOST_LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
 # inherit this.
 export HYPERBOLIC_KIT_DIR="$PAYLOAD/gamekit"
 
+# Hyperbolic runs from its data folder; a relative --game <rom> is still read
+# from the folder the AppImage was started in.
+export HYPERBOLIC_CALLER_CWD="$PWD"
 cd "$DATA"
 exec "$DATA/Hyperbolic" "$@"

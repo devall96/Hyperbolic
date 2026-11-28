@@ -104,6 +104,16 @@ std::string path_string(const fs::path& p) {
     return std::string(u8.begin(), u8.end());
 }
 
+// A path the player typed, made absolute against the folder they started
+// Hyperbolic from. The AppImage's AppRun changes to Hyperbolic's data folder
+// first and passes the original folder in HYPERBOLIC_CALLER_CWD.
+fs::path caller_absolute(const std::string& path, std::error_code& ec) {
+    fs::path p = fs::u8path(path);
+    const char* cwd = std::getenv("HYPERBOLIC_CALLER_CWD");
+    if (p.is_relative() && cwd && cwd[0]) p = fs::u8path(cwd) / p;
+    return fs::absolute(p, ec);
+}
+
 // This program's own path and folder.
 std::string self_path(const char* argv0) {
 #if defined(_WIN32)
@@ -569,7 +579,7 @@ int main(int argc, char** argv) {
     if (!game_rom.empty()) {
         // The game runs from Hyperbolic's folder: keep the ROM path good there.
         std::error_code ec;
-        const fs::path abs = fs::absolute(fs::u8path(game_rom), ec);
+        const fs::path abs = caller_absolute(game_rom, ec);
         if (!ec) game_rom = path_string(abs);
     }
 
@@ -603,7 +613,7 @@ int main(int argc, char** argv) {
             std::vector<std::pair<std::string, const HbGame*>> jobs = {{game_rom, game}};
             for (const std::string& r : more) {
                 std::error_code ec;
-                const fs::path abs = fs::absolute(fs::u8path(r), ec);
+                const fs::path abs = caller_absolute(r, ec);
                 const std::string path = ec ? r : path_string(abs);
                 const std::string sha = hyperbolic_file_sha1(path);
                 const HbGame* g = hb_game_for_sha1(sha);
