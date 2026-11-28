@@ -73,7 +73,7 @@ each game's code is translated ahead of time into a native PC program with
 
 - **Enhanced audio** for all three games, music and effects: a new floating-point mixer for the games' own sound
   engine, with clean resampling and cleaned-up samples, in place of the console's 16 kHz 8-bit mix. One switch.
-- **Display:** a window-size choice (fullscreen always runs at your display's own resolution), HQ2x, HQ3x
+- **Display:** window scale, HQ2x, HQ3x
   and HQ4x upscaling, integer scaling, sharp bilinear, scanlines, LCD grid and ghosting, and blurred or black side
   bars.
 - **Save states, rewind and fast-forward**, and keyboard or controller with rebinding.
