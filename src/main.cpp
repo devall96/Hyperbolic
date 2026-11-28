@@ -257,7 +257,8 @@ int prepare_native_code(const char* rom_path, const char* rom_sha1, const char* 
 
 // --prepare --game <rom>: builds the game from the ROM without a window. Prints
 // "progress <0..1> <text>" lines and exits 0, or with a code from launch_checks.h.
-int run_prepare(std::string rom, const HbGame& game, const std::string& exe_dir) {
+int run_prepare(std::string rom, const HbGame& game, const std::string& exe_dir,
+                float base = 0.0f, float span = 1.0f, bool last = true) {
     std::string rom_sha1;
     if (const int code = hyperbolic_check_game(rom, exe_dir, game, &rom_sha1)) return code;
     const HbBuildPaths paths = hb_build_paths(exe_dir, game.id);
@@ -273,8 +274,8 @@ int run_prepare(std::string rom, const HbGame& game, const std::string& exe_dir)
     }
     const std::string bios_sha1 = kHbRetailBiosSha1;
     std::string error;
-    auto line = [](float f, const std::string& text) {
-        std::printf("progress %.3f %s\n", f, text.c_str());
+    auto line = [&](float f, const std::string& text) {
+        std::printf("progress %.3f %s: %s\n", base + span * f, game.short_title, text.c_str());
         std::fflush(stdout);
     };
     if (!build_missing(paths, game, rom, rom_sha1, bios, bios_sha1, line, &error)) {
@@ -282,7 +283,7 @@ int run_prepare(std::string rom, const HbGame& game, const std::string& exe_dir)
                      error.c_str(), kExitBuildFailed);
         return kExitBuildFailed;
     }
-    std::printf("progress 1 Ready\n");
+    if (last) std::printf("progress 1 Ready\n");
     return 0;
 }
 
@@ -342,7 +343,7 @@ void load_settings() {
 void save_settings() {
     std::FILE* f = std::fopen(g_ini_path.c_str(), "w");
     if (!f) return;
-    std::fprintf(f, "# Hyperbolic's own settings, shared by the three games.\n");
+    std::fprintf(f, "# Hyperbolic's own settings, shared by the three games.\n[Hyperbolic]\n");
     if (g_upscale) std::fprintf(f, "upscale = %d\n", g_upscale);
     std::fclose(f);
 }
@@ -410,6 +411,9 @@ int run_one_game(const HbGame& game, std::vector<std::string> args, std::string 
     // Art made from the player's own ROM (src/boxart.h), when it exists.
     opts.launcher_boxart = boxart.c_str();
 #if defined(GBAGAME_RECOMP_UI)
+    // Started by RecompLauncher there is no picker to go back to, so the item
+    // that returns there is left out (the menu's own Quit returns to the launcher).
+    const bool from_launcher_app = std::getenv("RECOMPLAUNCHER") != nullptr;
     g_menu_items[0] = RecompRuntimeUiItem{};
     g_menu_items[0].key = kBackKey;
     g_menu_items[0].section = "System";
@@ -433,8 +437,8 @@ int run_one_game(const HbGame& game, std::vector<std::string> args, std::string 
 #else
     const std::size_t extra_items = 1;
 #endif
-    opts.ui_extra_items = g_menu_items;
-    opts.ui_extra_item_count = extra_items;
+    opts.ui_extra_items = from_launcher_app ? g_menu_items + 1 : g_menu_items;
+    opts.ui_extra_item_count = from_launcher_app ? extra_items - 1 : extra_items;
     opts.ui_action = menu_action;
     opts.ui_get = menu_get;
     opts.ui_set = menu_set;
@@ -588,6 +592,35 @@ int main(int argc, char** argv) {
     }
 
     if (prepare) {
+        // A launcher's setup step passes every ROM the player picked:
+        // --prepare --game=<rom> [--game=<rom> ...]. Each is built in turn.
+        std::vector<std::string> more;
+        for (std::string next = take_value_arg(args, "--game"); !next.empty();
+             next = take_value_arg(args, "--game"))
+            more.push_back(next);
+        if (!more.empty() && game && !game_rom.empty()) {
+            std::vector<std::pair<std::string, const HbGame*>> jobs = {{game_rom, game}};
+            for (const std::string& r : more) {
+                std::error_code ec;
+                const fs::path abs = fs::absolute(fs::u8path(r), ec);
+                const std::string path = ec ? r : path_string(abs);
+                const std::string sha = hyperbolic_file_sha1(path);
+                const HbGame* g = hb_game_for_sha1(sha);
+                if (!g) {
+                    std::fprintf(stderr, "[hyperbolic] %s isn't one of the supported ROMs (exit %d)\n",
+                                 path.c_str(), sha.empty() ? kExitRomMissing : kExitWrongRom);
+                    return sha.empty() ? kExitRomMissing : kExitWrongRom;
+                }
+                jobs.push_back({path, g});
+            }
+            const float span = 1.0f / static_cast<float>(jobs.size());
+            for (std::size_t i = 0; i < jobs.size(); ++i) {
+                const int code = run_prepare(jobs[i].first, *jobs[i].second, exe_dir,
+                                             span * static_cast<float>(i), span, i + 1 == jobs.size());
+                if (code) return code;
+            }
+            return 0;
+        }
         if (!game || game_rom.empty()) {
             std::fprintf(stderr, "[hyperbolic] --prepare needs --game <rom> (exit %d)\n", kExitRomMissing);
             return kExitRomMissing;
