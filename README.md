@@ -7,9 +7,11 @@
 **[Website](https://devall96.github.io/Hyperbolic/)** · **[Releases](https://github.com/devall96/Hyperbolic/releases)** ·
 **[Frame times](docs/PERFORMANCE.md)**
 
-**Hyperbolic** plays three Game Boy Advance action RPGs on Windows from one launcher, as **static recompilations**:
-each game's code is translated ahead of time into a native PC program with
-[gbarecomp](https://github.com/mstan/gbarecomp), from **your own ROM**, on your PC.
+**Hyperbolic** brings *Dragon Ball Z: The Legacy of Goku*, *The Legacy of Goku II* and *Buu's Fury* to PC from one
+launcher, as **static recompilations** with enhanced audio, HQx upscaling, widescreen, save states, rewind and
+controller support. Each game's code is translated ahead of time into a native program with
+[gbarecomp](https://github.com/mstan/gbarecomp), built on your PC from **your own ROM**. Bring your own ROMs and
+BIOS.
 
 | Game | Year | Game code | Status in Hyperbolic |
 | --- | --- | --- | --- |
