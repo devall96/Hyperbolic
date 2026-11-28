@@ -560,6 +560,15 @@ int run_one_game(const HbGame& game, std::vector<std::string> args, std::string 
 
 int main(int argc, char** argv) {
     std::vector<std::string> args(argv, argv + argc);
+    // Before anything starts SDL's controller support (the settings page can,
+    // ahead of the game): SDL's device notifications and raw-input handling on
+    // SDL's own thread, so a controller plug or unplug never blocks the game
+    // thread. gbarecomp sets it too, and does the device re-scans on its
+    // controller thread (host_window.cpp, start_pad_thread).
+    {
+        const char* pad_thread = std::getenv("GBARECOMP_PAD_THREAD");
+        if (!(pad_thread && pad_thread[0] == '0')) SDL_SetHint(SDL_HINT_JOYSTICK_THREAD, "1");
+    }
     if (has_arg(args, "--help") || has_arg(args, "-h")) {
         print_usage();
         return 0;

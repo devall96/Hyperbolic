@@ -105,7 +105,7 @@ suite or in four more runs afterwards. Audio clips were being played on the PC d
 established. An earlier, similar one-off in The Legacy of Goku II (13 frames over 25 ms in one run, while other
 work was running on the PC) did not repeat in eight later runs either.
 
-## Controller plug and unplug freezes the game (found 28 Nov 2026, not fixed)
+## Controller plug and unplug froze the game (found and fixed 28 Nov 2026)
 
 The Buu's Fury stalls on the real BIOS were not the game. Two of eight timed runs had bursts of 0.25 to 0.46 s
 freezes in the first minute; twenty more runs of the same opening (`tools/perf/stall_hunt.py`, 12 uncapped and 8
@@ -123,8 +123,20 @@ device change SDL 2.32 re-scans game devices (HIDAPI, DirectInput, RawInput, XIn
 that thread, which is the game thread. The frame-phase CSV books it as game time (`guest_us`). The same happens in
 mstan's own builds; it is the shared engine, not Hyperbolic's code.
 
-Until it is fixed, a Buu's Fury baseline on the real BIOS is still not saved (six clean runs of eight so far), and
-timed runs should be checked against the Kernel-PnP log for device changes.
+SDL's raw-input driver made it worse: it listens on SDL's device-notification window, which belonged to the game
+thread, and takes the same joystick lock for every device change and pad report.
+
+**Fix** (gbarecomp `hyperbolic/main` `99f73b0`, `host_window.cpp`; `src/main.cpp`): SDL's device notifications run
+on SDL's own joystick thread (`SDL_HINT_JOYSTICK_THREAD`), `SDL_PumpEvents` no longer updates joysticks
+(`SDL_HINT_AUTO_UPDATE_JOYSTICKS=0`), and a controller thread calls `SDL_JoystickUpdate` every 2 ms. The game thread
+uses SDL's controller API only while the controller thread is between updates (it waits at most 0.5 ms); during a
+re-scan it keeps the last controller state and leaves controller events queued for the next pump. ImGui's backend
+no longer opens controllers itself. Desktop only; `GBARECOMP_PAD_THREAD=0` restores the old path.
+
+**After** (`--label unplug-after2`, 1 minute, DualSense unplugged and replugged six times): no game step over
+6.4 ms, longest frame gap 21.7 ms, no audio running dry. The controller thread took 36 re-scans over 20 ms (up to
+166 ms) without the game noticing; 306 pumps went without the controller for a moment. A first attempt that only
+moved `SDL_JoystickUpdate` still froze 135 to 175 ms per plug, because of the raw-input window above.
 
 ## Buu's Fury on the real BIOS (open)
 
