@@ -55,7 +55,7 @@ function Copy-One([string]$from, [string]$to) {
 }
 
 # ---- the fixed list ----------------------------------------------------------
-foreach ($f in 'Hyperbolic.exe', 'SDL2.dll', 'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll') {
+foreach ($f in 'Hyperbolic.exe', 'SDL2.dll', 'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll', 'gbarecomp-hqx.dll') {
     Copy-One (Join-Path $build $f) $f
 }
 # Fonts and Hyperbolic's own art, by name. Never assets\img\boxart_*: made from the player's ROMs.
@@ -95,6 +95,9 @@ Copy-One (Join-Path $root 'gbarecomp\LICENSE') 'licenses\gbarecomp-PolyForm-Nonc
 Copy-One (Join-Path $root 'gbarecomp\PERMISSIONS.md') 'licenses\gbarecomp-PERMISSIONS.md'
 Copy-One (Join-Path $root 'gbarecomp\THIRD_PARTY_ATTRIBUTION.md') 'licenses\gbarecomp-THIRD-PARTY-ATTRIBUTION.md'
 Copy-One (Join-Path $root 'recomp-ui\LICENSE') 'licenses\recomp-ui-MIT.txt'
+# Graphics > Upscaling: the hqx library (LGPL-2.1+) is a separate, replaceable DLL, shipped with its
+# complete source and build file (third-party\hqx, staged by gbarecomp_stage_hq2x).
+foreach ($f in Get-ChildItem (Join-Path $build 'third-party\hqx') -File) { Copy-One $f.FullName "third-party\hqx\$($f.Name)" }
 Copy-One 'C:\msys64\mingw64\share\licenses\SDL2\LICENSE.txt' 'licenses\SDL2-zlib.txt'
 Copy-One 'C:\msys64\mingw64\share\licenses\gcc\COPYING.RUNTIME' 'licenses\GCC-Runtime-Library-Exception.txt'
 Copy-One 'C:\msys64\mingw64\share\licenses\gcc\COPYING3' 'licenses\GPL-3.0.txt'

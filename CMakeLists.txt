@@ -19,6 +19,10 @@ set(GBARECOMP_RUNTIME_UI_ROOT "${RECOMP_UI_ROOT}"
     CACHE PATH "recomp-ui root used by the live GBA runtime overlay")
 set(GBARECOMP_ENABLE_MODS ON CACHE BOOL "Enable the mod catalog (cheats, view features)" FORCE)
 set(GBARECOMP_EMBED_SRC_DIR OFF CACHE BOOL "Keep the build machine path out of Hyperbolic.exe" FORCE)
+# Graphics > Upscaling: the engine's HQ2x/HQ3x/HQ4x, from the hqx library
+# (LGPL-2.1+), built as a separate, replaceable gbarecomp-hqx.dll and shipped
+# with its source (gbarecomp/third_party/hqx).
+set(GBARECOMP_ENABLE_HQ2X ON CACHE BOOL "" FORCE)
 
 # Game modules (gbarecomp/docs/GAME_MODULES.md): Hyperbolic.exe carries no code
 # made from any ROM. Each game's code is recompiled from the player's own ROM
@@ -102,6 +106,10 @@ target_compile_definitions(Hyperbolic PRIVATE
     GBARECOMP_WINDOW_TITLE="Hyperbolic"
     GBARECOMP_DEFAULT_GAME_CONFIG="games/buu/game.toml"
     GBARECOMP_ENABLE_MODS=1)
+if(TARGET gbarecomp_hqx)
+    target_compile_definitions(Hyperbolic PRIVATE HYPERBOLIC_HQX=1)
+    gbarecomp_stage_hq2x(Hyperbolic)   # gbarecomp-hqx.dll and its source, next to the program
+endif()
 
 # recomp-ui: each game's launcher page (ROM, settings, controls, mods) and the
 # in-game menu. The picker and the build window draw with its Dear ImGui.
