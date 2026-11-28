@@ -464,6 +464,9 @@ int run_one_game(const HbGame& game, std::vector<std::string> args, std::string 
     // The picker's Settings button opens this page on purpose, and Play on the
     // picker already skips it: no "Skip launcher on boot" here.
     opts.launcher_hide_skip_launcher = true;
+    // Closing a game's page goes back to the picker (it waits for this
+    // process); the button says so.
+    opts.launcher_back_button_label = "BACK TO HYPERBOLIC";
     opts.rewind_history_seconds = 30;
     opts.rewind_capture_interval_frames = 15;
     opts.launcher_expose_sharp_filter = true;
