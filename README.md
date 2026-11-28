@@ -1,5 +1,7 @@
 # Hyperbolic
 
+<p align="center"><a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a></p>
+
 ![Hyperbolic](docs/art/banner.png)
 
 **[Website](https://devall96.github.io/Hyperbolic/)** · **[Releases](https://github.com/devall96/Hyperbolic/releases)** ·
@@ -45,6 +47,16 @@ each game's code is translated ahead of time into a native PC program with
 > [!NOTE]
 > **Not official.** Hyperbolic is a fan project. It isn't made by, affiliated with or endorsed by the games' owners
 > or publishers, by Nintendo, or by the authors of gbarecomp.
+
+## With RecompLauncher or Quiver
+
+**With [RecompLauncher](https://recomplauncher.com)** (Windows): install Hyperbolic there and it shows the three games
+as three tiles. On each game's setup screen pick your ROM (the .gba, or a .zip with it inside); the launcher checks
+it, Hyperbolic builds that game from it (once, a minute or two), and Play starts the game straight away, with
+Hyperbolic's settings on the game's page. Put your Game Boy Advance BIOS in the `bios` folder as `gba_bios.bin`
+first (the game page's *Game folder* button opens Hyperbolic's folder): all three games need it.
+[Quiver Launcher](https://quiverlauncher.com) lists Hyperbolic too. Scripts and shortcuts can start straight into a
+game with `Hyperbolic.exe --game <your ROM>`.
 
 ## How it works
 

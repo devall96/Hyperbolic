@@ -91,6 +91,8 @@ Set-Content (Join-Path $stage 'bios\PUT YOUR BIOS HERE.txt') "Required: your own
 # Licences.
 Copy-One (Join-Path $root 'LICENSE') 'licenses\Hyperbolic-MIT.txt'
 Copy-One (Join-Path $root 'THIRD_PARTY_NOTICES.md') 'THIRD_PARTY_NOTICES.md'
+# RecompLauncher reads this from the top of the release (its docs: ADD-SUPPORT.md).
+Copy-One (Join-Path $root 'recomplauncher.json') 'recomplauncher.json'
 Copy-One (Join-Path $root 'gbarecomp\LICENSE') 'licenses\gbarecomp-PolyForm-Noncommercial-1.0.0.txt'
 Copy-One (Join-Path $root 'gbarecomp\PERMISSIONS.md') 'licenses\gbarecomp-PERMISSIONS.md'
 Copy-One (Join-Path $root 'gbarecomp\THIRD_PARTY_ATTRIBUTION.md') 'licenses\gbarecomp-THIRD-PARTY-ATTRIBUTION.md'
