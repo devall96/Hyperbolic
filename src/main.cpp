@@ -423,8 +423,8 @@ int menu_set(const char* key, int value) {
         g_saved_resolution = {0, 0};   // windowed: the window scale, from the next start
     else
         g_saved_resolution = g_resolutions[static_cast<std::size_t>(value) - 1];
-    // Windowed: the window's size now. Exclusive fullscreen: the monitor's
-    // mode (0x0: the desktop's). Borderless: nothing, it covers the display.
+    // Windowed: the window's size now. Fullscreen: kept for when it is
+    // windowed again (fullscreen always uses the desktop's own resolution).
     gbarecomp::host_set_window_size(g_saved_resolution.w, g_saved_resolution.h);
     save_resolution();
     return 1;
@@ -483,7 +483,7 @@ int run_one_game(const HbGame& game, std::vector<std::string> args, std::string 
     g_menu_items[1].key = kResolutionKey;
     g_menu_items[1].section = "Display";
     g_menu_items[1].label = "Resolution";
-    g_menu_items[1].description = "Windowed: the window's size. Exclusive fullscreen: the display's resolution (From window scale keeps your desktop's). Borderless always uses your desktop's. The game keeps its shape. Shared by the three games.";
+    g_menu_items[1].description = "The window's size in windowed mode. Fullscreen, borderless or exclusive, always uses your display's own resolution. The game keeps its shape. Shared by the three games.";
     g_menu_items[1].type = RECOMP_RUNTIME_UI_CHOICE;
     g_menu_items[1].minimum = 0;
     g_menu_items[1].maximum = static_cast<int>(g_resolution_labels.size()) - 1;
