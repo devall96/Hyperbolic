@@ -461,6 +461,9 @@ int run_one_game(const HbGame& game, std::vector<std::string> args, std::string 
     opts.freely_resizable_window = true;
     opts.ambient_bars_default = true;
     opts.expose_assist_tools = true;
+    // The picker's Settings button opens this page on purpose, and Play on the
+    // picker already skips it: no "Skip launcher on boot" here.
+    opts.launcher_hide_skip_launcher = true;
     opts.rewind_history_seconds = 30;
     opts.rewind_capture_interval_frames = 15;
     opts.launcher_expose_sharp_filter = true;
