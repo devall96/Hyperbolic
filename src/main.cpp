@@ -27,6 +27,7 @@
 #include "launch_checks.h"
 #include "picker.h"
 #include "runtime.h"
+#include "host_window.h"
 
 #if defined(GBAGAME_RECOMP_UI)
 #define SDL_MAIN_HANDLED   // main() below is the program's own
@@ -394,17 +395,13 @@ int menu_get(const char* key, int* out) {
 
 int menu_set(const char* key, int value) {
     if (std::strcmp(key, kResolutionKey) != 0) return 0;
-    if (value <= 0 || value > static_cast<int>(g_resolutions.size())) {
-        g_saved_resolution = {0, 0};   // back to the window scale, from the next start
-    } else {
+    if (value <= 0 || value > static_cast<int>(g_resolutions.size()))
+        g_saved_resolution = {0, 0};   // windowed: the window scale, from the next start
+    else
         g_saved_resolution = g_resolutions[static_cast<std::size_t>(value) - 1];
-        if (SDL_Window* win = game_window()) {
-            if (!(SDL_GetWindowFlags(win) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP))) {
-                SDL_SetWindowSize(win, g_saved_resolution.w, g_saved_resolution.h);
-                SDL_SetWindowPosition(win, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
-            }
-        }
-    }
+    // Windowed: the window's size now. Exclusive fullscreen: the monitor's
+    // mode (0x0: the desktop's). Borderless: nothing, it covers the display.
+    gbarecomp::host_set_window_size(g_saved_resolution.w, g_saved_resolution.h);
     save_resolution();
     return 1;
 }
@@ -462,7 +459,7 @@ int run_one_game(const HbGame& game, std::vector<std::string> args, std::string 
     g_menu_items[1].key = kResolutionKey;
     g_menu_items[1].section = "Display";
     g_menu_items[1].label = "Resolution";
-    g_menu_items[1].description = "The window's size in windowed mode. The game keeps its shape inside it. Fullscreen uses your display's own resolution. Shared by the three games.";
+    g_menu_items[1].description = "Windowed: the window's size. Exclusive fullscreen: the display's resolution (From window scale keeps your desktop's). Borderless always uses your desktop's. The game keeps its shape. Shared by the three games.";
     g_menu_items[1].type = RECOMP_RUNTIME_UI_CHOICE;
     g_menu_items[1].minimum = 0;
     g_menu_items[1].maximum = static_cast<int>(g_resolution_labels.size()) - 1;
