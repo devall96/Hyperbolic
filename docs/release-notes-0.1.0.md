@@ -22,6 +22,7 @@
 - Saves, save states, rewind and controllers are built in but have had little or no testing.
 - *The Legacy of Goku* holds one picture for 50 ms once at start-up and one for 33 ms as the title appears.
 - Widescreen has open reports upstream (dialogue text cut off in *Buu's Fury*, stalls entering areas in *The Legacy of Goku II*).
+- A controller can need one click on the Hyperbolic window before it responds.
 - Cheats can change your save.
 - Hyperbolic needs a folder it can write to (not *Program Files*). If a build fails, `native\build.log` says why, and `Hyperbolic.exe --kit-selftest` checks the compiler without a ROM. Please send both with a bug report.
 
