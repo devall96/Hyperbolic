@@ -7,8 +7,8 @@
 **[Website](https://devall96.github.io/Hyperbolic/)** · **[Releases](https://github.com/devall96/Hyperbolic/releases)** ·
 **[Frame times](docs/PERFORMANCE.md)**
 
-**Hyperbolic** brings *Dragon Ball Z: The Legacy of Goku*, *The Legacy of Goku II* and *Buu's Fury* to PC from one
-launcher, as **static recompilations** with enhanced audio, HQx upscaling, widescreen, save states, rewind and
+**Hyperbolic** brings *Dragon Ball Z: The Legacy of Goku*, *The Legacy of Goku II* and *Buu's Fury* to PC (Windows, Linux and the
+Steam Deck) from one launcher, as **static recompilations** with enhanced audio, HQx upscaling, widescreen, save states, rewind and
 controller support. Each game's code is translated ahead of time into a native program with
 [gbarecomp](https://github.com/mstan/gbarecomp), built on your PC from **your own ROM**. Bring your own ROMs and
 BIOS.
@@ -44,7 +44,8 @@ BIOS.
 > [!WARNING]
 > **Early.** All three games start and reach play, but only each game's opening minutes have been run, mostly by
 > scripted tests on one Windows 11 PC. None has been played through on Hyperbolic. Saves, save states and
-> controllers are built in and barely tested. Windows only.
+> controllers are built in and barely tested. The Linux and Steam Deck AppImage is new: no one has played it on a
+> Linux desktop or a Steam Deck yet.
 
 > [!NOTE]
 > **Not official.** Hyperbolic is a fan project. It isn't made by, affiliated with or endorsed by the games' owners
@@ -52,13 +53,24 @@ BIOS.
 
 ## With RecompLauncher or Quiver
 
-**With [RecompLauncher](https://recomplauncher.com)** (Windows): install Hyperbolic there and it shows the three games
+**With [RecompLauncher](https://recomplauncher.com)** (Windows, Linux and the Steam Deck): install Hyperbolic there and it shows the three games
 as three tiles. On each game's setup screen pick your ROM (the .gba, or a .zip with it inside); the launcher checks
 it, Hyperbolic builds that game from it (once, a minute or two), and Play starts the game straight away, with
 Hyperbolic's settings on the game's page. Put your Game Boy Advance BIOS in the `bios` folder as `gba_bios.bin`
-first (the game page's *Game folder* button opens Hyperbolic's folder): all three games need it.
+first (next to `Hyperbolic.exe`, or in `~/.local/share/Hyperbolic` on Linux; the game page's *Game folder* button
+opens it): all three games need it.
 [Quiver Launcher](https://quiverlauncher.com) lists Hyperbolic too. Scripts and shortcuts can start straight into a
-game with `Hyperbolic.exe --game <your ROM>`.
+game with `Hyperbolic.exe --game <your ROM>` (or `Hyperbolic-<version>-linux-x86_64.AppImage --game <your ROM>`).
+
+## On Linux and the Steam Deck
+
+Download **Hyperbolic-<version>-linux-x86_64.AppImage** from the [releases](https://github.com/devall96/Hyperbolic/releases),
+make it executable (`chmod +x`, or *Properties → Permissions* in your file manager) and run it. Drop your BIOS and
+your `.gba` files on the window, as on Windows. It needs a 64-bit distro with glibc 2.28 or newer (Ubuntu 20.04,
+Debian 10, Fedora 29, any SteamOS 3 and later) and OpenGL. Hyperbolic runs from `~/.local/share/Hyperbolic`
+(or `$HYPERBOLIC_HOME`), where your saves, settings and the games built from your ROMs live; an empty
+`portable.txt` next to the AppImage keeps everything in a `Hyperbolic-data` folder beside it instead. On a Steam
+Deck, add the AppImage to Steam (*Add a Non-Steam Game*) to play it in Game Mode.
 
 ## How it works
 
@@ -68,13 +80,13 @@ game with `Hyperbolic.exe --game <your ROM>`.
 - **Your files are identified by their SHA-1.** Drop a `.gba` file or the BIOS on the picker, or put ROMs in the
   `roms` folder; Hyperbolic works out which game each one is. Only the USA releases listed below are supported.
 - **The game is built on your PC.** The first time you start a game, Hyperbolic recompiles your ROM and compiles the
-  result into a module (`native\<game>-cart.dll`) with the game kit that comes with it (the recompiler and the
+  result into a module (`native\<game>-cart.dll`, `.so` on Linux) with the game kit that comes with it (the recompiler and the
   [Zig](https://ziglang.org) C++ compiler). This takes a few minutes, once per game. It is built again only when an
   update changes the recompiler or the game's function map.
 - **The three games are never linked into one program.** Each is its own module, loaded by its own process.
 - **Your Game Boy Advance BIOS is required, once.** All three games run on the real BIOS, from a dump of your own
   console (`gba_bios.bin`). Drop it on the picker, or put it in the `bios` folder; Hyperbolic recompiles it once
-  into `native\gba-bios.dll`, which the three games share. Without it no game starts.
+  into `native\gba-bios.dll` (`.so` on Linux), which the three games share. Without it no game starts.
 
 | ROM | SHA-1 |
 | --- | --- |
@@ -104,7 +116,7 @@ game with `Hyperbolic.exe --game <your ROM>`.
 
 - Nothing is sent anywhere: no accounts, no telemetry, no update checks.
 - Saves are in `saves\<game>`, settings in `config.ini` and `keybinds.ini`, the game built from your ROM in
-  `native`. All of it stays next to `Hyperbolic.exe`.
+  `native`. All of it stays next to `Hyperbolic.exe` (on Linux, in `~/.local/share/Hyperbolic`).
 
 ## Building it
 
@@ -127,6 +139,26 @@ ROMs, `--play buu` (or `log`, `log2`) starts one game, and `--game <rom>` starts
 belongs to. `python tools\smoke_run.py --rom <rom>` runs a game with scripted button presses and saves a contact
 sheet of what it showed.
 
+On Linux (`build-essential cmake ninja-build python3 libsdl2-dev libgl-dev zlib1g-dev`, or your distro's
+equivalents):
+
+```bash
+git clone --recurse-submodules <this repository>
+cd Hyperbolic
+python3 tools/zig_toolchain.py --platform linux --dest tools/toolchain-cache/zig-linux
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+build/Hyperbolic
+```
+
+The Linux release is `tools/release_appimage.sh x.y.z`: it builds in an AlmaLinux 8 container with podman
+(glibc 2.28, so the AppImage runs on old systems and every Steam Deck) and packs it with
+[appimagetool](https://github.com/AppImage/appimagetool) from `tools/appimagetool-x86_64.AppImage`.
+`tools/test_appimage_distros.sh <AppImage>` checks it in Ubuntu 20.04/22.04, Debian 11, AlmaLinux 8, Fedora
+36/latest and Arch containers: with your ROMs and BIOS it builds the three games with the AppImage's own game kit
+and runs each one headless; without them it checks the game kit with `--kit-selftest`; either way it opens the
+picker on a virtual 1280x800 display. GitHub Actions does the same without ROMs (`.github/workflows/linux.yml`).
+
 ## Layout
 
 - `src/` Hyperbolic's own code: the picker, the per-game start, and building a game from a ROM.
@@ -134,7 +166,9 @@ sheet of what it showed.
 - `src/games/webfoot_audio.cpp` the enhanced-audio mixer.
 - `mods/preloaded/` cheats and view features (all off by default), from mstan's ports and Hyperbolic's own.
 - `docs/` the website (`index.html`, own art only), release notes and the frame-time report.
-- `tools/audit_package.py`, `tools/package_release.ps1`: the release package and its check for game data.
+- `tools/audit_package.py`, `tools/package_release.ps1`, `tools/package_appimage.sh`: the Windows and Linux release
+  packages and their check for game data (`tools/package_allowlist*.txt`).
+- `packaging/linux/`: the AppImage's start script and desktop entry.
 - `gbarecomp/`, `recomp-ui/` submodules: [devall96/gbarecomp](https://github.com/devall96/gbarecomp) and
   [devall96/recomp-ui](https://github.com/devall96/recomp-ui), forks of mstan's repositories.
 

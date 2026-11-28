@@ -118,7 +118,7 @@
     <nav><a href="https://github.com/devall96/Hyperbolic">GitHub</a><a href="https://github.com/devall96/Hyperbolic/releases">Releases</a><a href="https://github.com/devall96/Hyperbolic/issues">Report a problem</a></nav>
   </header>
 
-  <div class="eyebrow">STATIC RECOMPILATION · VERSION 0.1.0 · WINDOWS</div>
+  <div class="eyebrow">STATIC RECOMPILATION · VERSION 0.1.0 · WINDOWS · LINUX · STEAM DECK</div>
   <h1>Three adventures, <span>one launcher</span></h1>
   <p class="lead"><i>Dragon Ball Z: The Legacy of Goku</i>, <i>The Legacy of Goku II</i> and <i>Buu's Fury</i> on PC from one launcher, as static recompilations: each game is translated ahead of time into a native program, built on your PC from your own ROM. You get enhanced audio, HQx upscaling, widescreen, save states, rewind and controller support, in each game's own colours. Bring your own ROMs and BIOS.</p>
 
@@ -128,14 +128,19 @@
       <div class="file">Hyperbolic-0.1.0-windows-x64.zip</div>
       <div class="meta">About 87 MB · unzip and run, no installer</div>
     </a>
+    <a class="dl primary" href="https://github.com/devall96/Hyperbolic/releases/download/v0.1.0/Hyperbolic-0.1.0-linux-x86_64.AppImage">
+      <div class="os">LINUX &amp; STEAM DECK · 64-BIT</div>
+      <div class="file">Hyperbolic-0.1.0-linux-x86_64.AppImage</div>
+      <div class="meta">One file · make it executable and run</div>
+    </a>
     <a class="dl" href="https://github.com/devall96/Hyperbolic/releases">
       <div class="os">EVERYTHING ELSE</div>
       <div class="file">All releases and checksums</div>
       <div class="meta">Release notes, SHA256SUMS.txt, BUILDINFO.json</div>
     </a>
   </div>
-  <p class="release">Prefer a launcher? Hyperbolic works with <a href="https://recomplauncher.com">RecompLauncher</a>, which shows the three games as three tiles: pick each ROM on its setup screen and it checks it and builds the game. <a href="https://quiverlauncher.com">Quiver Launcher</a> lists it too.</p>
-  <p class="release">Windows only for now. A Linux and Steam Deck build is on the <a href="#roadmap">roadmap</a>. You can build it yourself from the <a href="https://github.com/devall96/Hyperbolic#building-it">source</a>.</p>
+  <p class="release">Prefer a launcher? Hyperbolic works with <a href="https://recomplauncher.com">RecompLauncher</a> on Windows, Linux and the Steam Deck, which shows the three games as three tiles: pick each ROM on its setup screen and it checks it and builds the game. <a href="https://quiverlauncher.com">Quiver Launcher</a> lists it too.</p>
+  <p class="release">The Linux AppImage needs glibc 2.28 or newer: Ubuntu 20.04, Debian 10, Fedora 29, any SteamOS 3 and later. It is new: nobody has played it on a Linux desktop or a Steam Deck yet. You can build it yourself from the <a href="https://github.com/devall96/Hyperbolic#building-it">source</a>.</p>
 
   <div class="callout"><b>Bring your own ROMs and BIOS.</b> No game files are included, and none ever will be: the download holds no code, art or sound from any game, or from the BIOS. You need your own ROM of each game you want to play (USA releases) and a Game Boy Advance BIOS dumped from your own console. The first time you start a game, Hyperbolic builds it from your files on your PC with the recompiler and compiler it comes with (a minute or two, once). The pictures on the game cards are made from your ROMs there too.</div>
   <div class="callout green"><b>Standing on Matthew Stanley's work.</b> <a href="https://github.com/mstan">mstan</a> wrote gbarecomp and recomp-ui, and made the working ports of all three games that Hyperbolic starts from: <a href="https://github.com/mstan/DragonBallZLegacyOfGokuRecomp">The Legacy of Goku</a>, <a href="https://github.com/mstan/DragonBallZLegacyofGokuIIRecomp">The Legacy of Goku II</a> and <a href="https://github.com/mstan/DragonBallZBuusFuryRecomp">Buu's Fury</a>. If you want one game, well tested and updated often, use his port.</div>
@@ -200,7 +205,7 @@
     <tr><td>Saves, save states, rewind</td><td><span class="part">Built in, not exercised</span></td></tr>
     <tr><td>Controllers</td><td><span class="part">Built in, not tested</span></td></tr>
     <tr><td>Widescreen</td><td><span class="part">Experimental</span>, off by default</td></tr>
-    <tr><td>Linux and Steam Deck</td><td><span class="no">Not built yet</span></td></tr>
+    <tr><td>Linux and Steam Deck</td><td><span class="part">New</span>: the AppImage is built and checked automatically, but not played on real hardware yet</td></tr>
   </table>
   </div>
   <p>Frame times, measured over every presented frame of each game's opening route (four real-time runs each, one PC). The target is 16.7 ms.</p>
@@ -222,13 +227,14 @@
     <li><b>Widescreen</b> is mstan's and has open reports upstream: dialogue text cut off at the top in Buu's Fury, and stalls entering areas in The Legacy of Goku II. Neither showed up in the scenes tested here, so neither is confirmed fixed.</li>
     <li><b>A controller can need one click first.</b> Sometimes a controller does nothing until you click the Hyperbolic window once; keyboard and mouse work straight away.</li>
     <li><b>Cheats change your save for good.</b> Health and energy cheats raise the characters' maximum HP and EP, and a save made with one on keeps that after you turn it off. Try them on a save you don't mind changing. A version that leaves saves alone is planned.</li>
-    <li><b>Windows only</b>, and only the USA releases of the three games.</li>
+    <li><b>Linux and the Steam Deck are untested in play.</b> Nobody has played the AppImage on a real Linux PC or a Steam Deck yet, and the frame-time suite hasn't been run there.</li>
+    <li><b>Only the USA releases</b> of the three games.</li>
   </ul>
 
   <h2>Getting started</h2>
   <ol>
-    <li><b>Download</b> the zip above and unzip it anywhere you can write to (not <i>Program Files</i>).</li>
-    <li><b>Run Hyperbolic.exe</b> and drop your BIOS and your <code>.gba</code> files on the window (or put the BIOS in <code>bios\gba_bios.bin</code> and the ROMs in the <code>roms</code> folder). Hyperbolic works out which file is which.</li>
+    <li><b>Download</b> the zip above and unzip it anywhere you can write to (not <i>Program Files</i>). On Linux or a Steam Deck, download the AppImage and make it executable (<code>chmod +x</code>, or <i>Properties &rarr; Permissions</i>).</li>
+    <li><b>Run Hyperbolic.exe</b> and drop your BIOS and your <code>.gba</code> files on the window (or put the BIOS in <code>bios\gba_bios.bin</code> and the ROMs in the <code>roms</code> folder; on Linux, in <code>~/.local/share/Hyperbolic</code>). Hyperbolic works out which file is which. On a Steam Deck, add the AppImage to Steam as a non-Steam game to play it in Game Mode.</li>
     <li><b>Choose a game</b> and press <b>Enter</b>. The first time, Hyperbolic builds that game from your ROM behind a progress window; after that it starts straight away. <b>Tab</b> opens the game's settings, controls and mods. In game, <b>Esc</b> opens the menu (on a pad: click a stick, or Select + Start).</li>
   </ol>
   <div class="table-wrap">
@@ -246,7 +252,7 @@
   <ul>
     <li><b>Playthroughs</b> of all three games, fixing whatever breaks. Testers help most here.</li>
     <li><b>Widescreen that can be on by default:</b> reproduce the upstream reports and fix them.</li>
-    <li><b>Linux and Steam Deck</b> builds.</li>
+    <li><b>Linux and Steam Deck</b> played on real hardware, with the frame-time suite run there.</li>
     <li><b>The launcher in one piece:</b> settings, controls and mods inside the picker instead of a second page per game.</li>
     <li><b>The last long frames</b> at The Legacy of Goku's start-up.</li>
   </ul>

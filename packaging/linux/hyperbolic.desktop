@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Hyperbolic
+Comment=Three Game Boy Advance action RPGs, recompiled for PC (bring your own ROMs and BIOS)
+Exec=Hyperbolic
+Icon=hyperbolic
+Terminal=false
+Categories=Game;RolePlaying;
+StartupWMClass=Hyperbolic

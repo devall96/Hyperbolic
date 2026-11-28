@@ -11,6 +11,7 @@
 // Each game runs in its own process, and its recompiled code is a module built
 // on the player's PC from their own ROM (src/game_build.h): the three games are
 // never linked into one program, and Hyperbolic itself carries none of them.
+#include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>

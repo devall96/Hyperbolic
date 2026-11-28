@@ -1,0 +1,51 @@
+# Every file Hyperbolic's Linux AppImage may hold (its AppDir), as regular
+# expressions on the path inside it (forward slashes, whole path must match).
+# The Linux counterpart of tools/package_allowlist.txt: tools/package_appimage.sh
+# fails the build on anything else. Nothing made from a game belongs here.
+
+# AppImage metadata.
+AppRun
+\.DirIcon
+hyperbolic\.(desktop|png)
+recomplauncher\.json
+usr/share/applications/hyperbolic\.desktop
+usr/share/icons/hicolor/256x256/apps/hyperbolic\.png
+
+# The program, its bundled SDL2, and the build stamp AppRun compares.
+usr/lib/hyperbolic/Hyperbolic
+usr/lib/hyperbolic/lib/libSDL2-2\.0\.so\.0
+usr/lib/hyperbolic/\.build-stamp
+# Graphics > Upscaling: the hqx library (LGPL-2.1+), a replaceable library, and its source.
+usr/lib/hyperbolic/gbarecomp-hqx\.so
+usr/lib/hyperbolic/third-party/hqx/(AUTHORS|COPYING|README\.md|CMakeLists\.txt|common\.h|hqx\.h|init\.c|hq[234]x\.c)
+
+# Documents and licences.
+usr/lib/hyperbolic/README\.txt
+usr/lib/hyperbolic/THIRD_PARTY_NOTICES\.md
+usr/lib/hyperbolic/recomplauncher\.json
+usr/lib/hyperbolic/licenses/[A-Za-z0-9.\-]+\.(txt|md)
+
+# Fonts and Hyperbolic's own art (never card art: that is made from the player's ROMs).
+usr/lib/hyperbolic/assets/fonts/(LatoLatin-Bold|LatoLatin-Regular|NotoSansSymbols2-Regular|OpenMoji-black-glyf|ui_body|ui_bold|ui_title)\.ttf
+usr/lib/hyperbolic/assets/fonts/licenses/[A-Za-z0-9.\-]+\.txt
+usr/lib/hyperbolic/assets/img/(brand_game|pad_gba|verdict_bad|verdict_none|verdict_ok|verdict_warn)\.tga
+usr/lib/hyperbolic/assets/img/(flags|icon)\.png
+usr/lib/hyperbolic/assets/img/icon\.ico
+
+# Each game's recompiler config (function addresses, no code) and its licence.
+usr/lib/hyperbolic/games/(buu|log|log2)/(game\.toml|CHEATS\.md|LICENSE-mstan-PolyForm-NC\.md|PERMISSIONS-mstan\.md)
+
+# Preloaded mod packages (manifests only).
+usr/lib/hyperbolic/mods/packages/[a-z0-9.\-]+/1\.0\.0/manifest\.toml
+
+# The game kit: recompiler, module SDK, and the Zig compiler (checked file by
+# file against the pristine toolchain by --trusted).
+usr/lib/hyperbolic/gamekit/KIT_ID
+usr/lib/hyperbolic/gamekit/gba_bios\.toml
+usr/lib/hyperbolic/gamekit/gba_recompile
+usr/lib/hyperbolic/gamekit/sdk/[a-z0-9_]+\.(h|cpp)
+usr/lib/hyperbolic/gamekit/zig/.+
+
+# Notes for the player's own folders (AppRun copies them into the data folder).
+usr/lib/hyperbolic/roms/PUT YOUR ROMS HERE\.txt
+usr/lib/hyperbolic/bios/PUT YOUR BIOS HERE\.txt

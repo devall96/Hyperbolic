@@ -91,7 +91,9 @@
         "rom-log"
       ],
       "saves": [
-        "{install}/saves/log"
+        "{install}/saves/log",
+        "{install}/Hyperbolic-data/saves/log",
+        "{local}/Hyperbolic/saves/log"
       ]
     },
     {
@@ -104,7 +106,9 @@
         "rom-log2"
       ],
       "saves": [
-        "{install}/saves/log2"
+        "{install}/saves/log2",
+        "{install}/Hyperbolic-data/saves/log2",
+        "{local}/Hyperbolic/saves/log2"
       ]
     },
     {
@@ -117,13 +121,16 @@
         "rom-buu"
       ],
       "saves": [
-        "{install}/saves/buu"
+        "{install}/saves/buu",
+        "{install}/Hyperbolic-data/saves/buu",
+        "{local}/Hyperbolic/saves/buu"
       ]
     }
   ],
   "start": {
     "program": [
-      "Hyperbolic.exe"
+      "Hyperbolic.exe",
+      "Hyperbolic.AppImage"
     ],
     "args": [],
     "env": {
@@ -132,7 +139,8 @@
   },
   "prepare": {
     "program": [
-      "Hyperbolic.exe"
+      "Hyperbolic.exe",
+      "Hyperbolic.AppImage"
     ],
     "args": [
       "--prepare",
@@ -143,7 +151,9 @@
     "label": "Building each game from your ROM (once, a minute or two each). Needs your Game Boy Advance BIOS in the bios folder."
   },
   "saves": [
-    "{install}/saves"
+    "{install}/saves",
+    "{install}/Hyperbolic-data/saves",
+    "{local}/Hyperbolic/saves"
   ],
   "config": [
     {
@@ -151,7 +161,15 @@
       "format": "ini",
       "file": [
         {
-          "path": "{install}/config.ini"
+          "path": "{install}/config.ini",
+          "if": "{install}/Hyperbolic.exe"
+        },
+        {
+          "path": "{install}/Hyperbolic-data/config.ini",
+          "if": "{install}/portable.txt"
+        },
+        {
+          "path": "{local}/Hyperbolic/config.ini"
         }
       ]
     },
@@ -160,7 +178,15 @@
       "format": "ini",
       "file": [
         {
-          "path": "{install}/hyperbolic.ini"
+          "path": "{install}/hyperbolic.ini",
+          "if": "{install}/Hyperbolic.exe"
+        },
+        {
+          "path": "{install}/Hyperbolic-data/hyperbolic.ini",
+          "if": "{install}/portable.txt"
+        },
+        {
+          "path": "{local}/Hyperbolic/hyperbolic.ini"
         }
       ]
     }
@@ -168,17 +194,41 @@
   "folders": {
     "saves": [
       {
-        "path": "{install}/saves"
+        "path": "{install}/saves",
+        "if": "{install}/Hyperbolic.exe"
+      },
+      {
+        "path": "{install}/Hyperbolic-data/saves",
+        "if": "{install}/portable.txt"
+      },
+      {
+        "path": "{local}/Hyperbolic/saves"
       }
     ],
     "logs": [
       {
-        "path": "{install}/logs"
+        "path": "{install}/logs",
+        "if": "{install}/Hyperbolic.exe"
+      },
+      {
+        "path": "{install}/Hyperbolic-data/logs",
+        "if": "{install}/portable.txt"
+      },
+      {
+        "path": "{local}/Hyperbolic/logs"
       }
     ],
     "game": [
       {
-        "path": "{install}"
+        "path": "{install}",
+        "if": "{install}/Hyperbolic.exe"
+      },
+      {
+        "path": "{install}/Hyperbolic-data",
+        "if": "{install}/portable.txt"
+      },
+      {
+        "path": "{local}/Hyperbolic"
       }
     ]
   },
@@ -598,7 +648,7 @@
     {
       "id": "game_folder",
       "label": "Game folder",
-      "help": "Hyperbolic's folder: put your Game Boy Advance BIOS in its bios folder as gba_bios.bin.",
+      "help": "Hyperbolic's folder (on Linux, ~/.local/share/Hyperbolic): put your Game Boy Advance BIOS in its bios folder as gba_bios.bin.",
       "open": "game"
     }
   ]
