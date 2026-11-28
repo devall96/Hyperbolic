@@ -82,6 +82,17 @@ or there are more long frames. `-SaveBaseline` replaces the baselines. `-Standal
 -Rom <rom> -Bios <bios>` runs one game's route on a standalone port; `tools\perf\build_standalone.sh` builds mstan's
 three from source.
 
+On Linux and the Steam Deck, `tools/perf/run_suite.sh` runs the same routes, with the same CSVs and the same report:
+
+```bash
+tools/perf/run_suite.sh -g all -l mychange -e ~/.local/share/Hyperbolic/Hyperbolic   # the AppImage's copy
+tools/perf/run_suite.sh -g all -l mychange -e build/Hyperbolic                       # a source build
+```
+
+The games must be built first (start each one once). It compares with `tools/perf/baseline_linux_<game>.json`, not
+with the Windows baselines, which come from another machine and OS; `--save-baseline` makes the Linux ones. **No Linux
+numbers yet:** the suite has not been run on a Linux PC or a Steam Deck.
+
 ## Widescreen and enhanced audio
 
 The same suite, later the same day, with each feature switched on, compared with the baselines above.
