@@ -90,8 +90,29 @@ tools/perf/run_suite.sh -g all -l mychange -e build/Hyperbolic                  
 ```
 
 The games must be built first (start each one once). It compares with `tools/perf/baseline_linux_<game>.json`, not
-with the Windows baselines, which come from another machine and OS; `--save-baseline` makes the Linux ones. **No Linux
-numbers yet:** the suite has not been run on a Linux PC or a Steam Deck.
+with the Windows baselines, which come from another machine and OS; `--save-baseline` makes the Linux ones.
+
+## Linux: a low-end laptop (28 Nov 2026)
+
+The AppImage built by GitHub Actions (`Hyperbolic-0.1.0-linux-x86_64.AppImage`) on a Linux Mint 22.3 laptop:
+Intel Core i5-10210U, integrated Intel UHD 620, 16 GB, X11 (Cinnamon), 1920x1080 at 60 Hz, on mains power.
+`run_suite.sh -g all`, two cold and two warm runs per game, enhanced audio on, real BIOS. These runs are the Linux
+baselines (`tools/perf/baseline_linux_<game>.json`).
+
+| Game | Avg fps | 1% low | 0.1% low | Longest frame | Over 25 ms | Stutter |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| The Legacy of Goku | 59.72 | 57.46 | 43.4 | 50.2 ms | 2 | 4 |
+| The Legacy of Goku II | 59.74 | 59.64-59.67 | 59.39-59.64 | 16.8-17.0 ms | 0 | 0 |
+| Buu's Fury | 59.74 | 59.61-59.67 | 59.09-59.65 | 16.8-18.5 ms | 0 | 0 |
+
+The Legacy of Goku's two long frames are the same two as on Windows, in every run: frame 272 (50 ms, between the
+logos) and frame 1195 (33 ms, as the title appears), both from the game itself (see above). Its menus, story text
+and overworld have no frame over 16.8 ms. Cold and warm runs match: no compile or load hitches. Present pacing was
+within 2 ms of the target on 99.97-100% of frames.
+
+On the same laptop, building all three games and the BIOS from the ROMs (`--prepare`, cold Zig cache) took 2 min
+5 s, and each game's frame 1200 rendered headless was bit-identical to the Windows build's. Not measured yet: a
+Steam Deck, Wayland, and a person playing.
 
 ## Widescreen and enhanced audio
 
