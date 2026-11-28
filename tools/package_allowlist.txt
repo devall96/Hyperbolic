@@ -17,6 +17,7 @@ third-party/hqx/(AUTHORS|COPYING|README\.md|CMakeLists\.txt|common\.h|hqx\.h|ini
 # Documents and licences.
 README\.txt
 THIRD_PARTY_NOTICES\.md
+recomplauncher\.json
 licenses/[A-Za-z0-9.\-]+\.(txt|md)
 
 # Fonts and Hyperbolic's own art (never box art: that is made from the player's ROM).

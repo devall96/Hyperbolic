@@ -1,0 +1,605 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Hyperbolic",
+  "repo": "devall96/Hyperbolic",
+  "inputs": [
+    {
+      "id": "rom-log",
+      "label": "Your ROM of Dragon Ball Z: The Legacy of Goku (USA): the .gba file, or a .zip with it inside.",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "gba",
+            "zip"
+          ]
+        }
+      ],
+      "check": {
+        "ids": [
+          "ALGE"
+        ]
+      },
+      "dumps": [
+        {
+          "name": "USA (No-Intro)",
+          "size": 8388608,
+          "crc32": "d47ccff4"
+        }
+      ]
+    },
+    {
+      "id": "rom-log2",
+      "label": "Your ROM of Dragon Ball Z: The Legacy of Goku II (USA): the .gba file, or a .zip with it inside.",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "gba",
+            "zip"
+          ]
+        }
+      ],
+      "check": {
+        "ids": [
+          "ALFE"
+        ]
+      },
+      "dumps": [
+        {
+          "name": "USA (No-Intro)",
+          "size": 8388608,
+          "crc32": "204142e1"
+        }
+      ]
+    },
+    {
+      "id": "rom-buu",
+      "label": "Your ROM of Dragon Ball Z: Buu's Fury (USA): the .gba file, or a .zip with it inside.",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "gba",
+            "zip"
+          ]
+        }
+      ],
+      "check": {
+        "ids": [
+          "BG3E"
+        ]
+      },
+      "dumps": [
+        {
+          "name": "USA (No-Intro)",
+          "size": 8388608,
+          "crc32": "01c1707f"
+        }
+      ]
+    }
+  ],
+  "games": [
+    {
+      "id": "log",
+      "name": "Dragon Ball Z: The Legacy of Goku",
+      "args": [
+        "--game={input:rom-log}"
+      ],
+      "inputs": [
+        "rom-log"
+      ],
+      "saves": [
+        "{install}/saves/log"
+      ]
+    },
+    {
+      "id": "log2",
+      "name": "Dragon Ball Z: The Legacy of Goku II",
+      "args": [
+        "--game={input:rom-log2}"
+      ],
+      "inputs": [
+        "rom-log2"
+      ],
+      "saves": [
+        "{install}/saves/log2"
+      ]
+    },
+    {
+      "id": "buu",
+      "name": "Dragon Ball Z: Buu's Fury",
+      "args": [
+        "--game={input:rom-buu}"
+      ],
+      "inputs": [
+        "rom-buu"
+      ],
+      "saves": [
+        "{install}/saves/buu"
+      ]
+    }
+  ],
+  "start": {
+    "program": [
+      "Hyperbolic.exe"
+    ],
+    "args": [],
+    "env": {
+      "GBARECOMP_UI_FAMILY_DEFAULT": "{pad}"
+    }
+  },
+  "prepare": {
+    "program": [
+      "Hyperbolic.exe"
+    ],
+    "args": [
+      "--prepare",
+      "--game={input:rom-log}",
+      "--game={input:rom-log2}",
+      "--game={input:rom-buu}"
+    ],
+    "label": "Building each game from your ROM (once, a minute or two each). Needs your Game Boy Advance BIOS in the bios folder."
+  },
+  "saves": [
+    "{install}/saves"
+  ],
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [
+        {
+          "path": "{install}/config.ini"
+        }
+      ]
+    },
+    {
+      "id": "hyperbolic",
+      "format": "ini",
+      "file": [
+        {
+          "path": "{install}/hyperbolic.ini"
+        }
+      ]
+    }
+  ],
+  "folders": {
+    "saves": [
+      {
+        "path": "{install}/saves"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{install}/logs"
+      }
+    ],
+    "game": [
+      {
+        "path": "{install}"
+      }
+    ]
+  },
+  "exit_codes": {
+    "20": "Hyperbolic couldn't open your ROM. Pick it again on the game's page.",
+    "21": "That .zip has no .gba ROM inside. Pick the .gba file, or a .zip that holds it.",
+    "23": "That file isn't the USA release of this game. Pick the USA .gba ROM.",
+    "24": "Hyperbolic needs your own Game Boy Advance BIOS, the same for all three games. Open the game folder (the Game folder button), put it in the bios folder as gba_bios.bin, then press Play again.",
+    "25": "Hyperbolic couldn't build the game from your ROM. Open the game folder (the Game folder button) and send native/build.log with a bug report.",
+    "26": "Part of Hyperbolic is missing (the gamekit folder). Reinstall Hyperbolic.",
+    "27": "Hyperbolic was closed while it was building the game. Press Play to finish it."
+  },
+  "settings": [
+    {
+      "id": "window",
+      "label": "Window",
+      "group": "Display",
+      "help": "Play in a window, in a borderless fullscreen window, or in exclusive fullscreen. Fullscreen keeps your desktop's resolution.",
+      "choices": [
+        {
+          "label": "Windowed",
+          "set": {
+            "Launcher/fullscreen": "0"
+          }
+        },
+        {
+          "label": "Borderless",
+          "set": {
+            "Launcher/fullscreen": "1"
+          }
+        },
+        {
+          "label": "Exclusive",
+          "set": {
+            "Launcher/fullscreen": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "Launcher/fullscreen": "0"
+      }
+    },
+    {
+      "id": "window_size",
+      "label": "Window size",
+      "group": "Display",
+      "help": "The window's size in whole multiples of the GBA's 240x160 picture. You can also drag the window to any size.",
+      "choices": [
+        {
+          "label": "2x",
+          "set": {
+            "Launcher/scale": "2"
+          }
+        },
+        {
+          "label": "3x",
+          "set": {
+            "Launcher/scale": "3"
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "Launcher/scale": "4"
+          }
+        },
+        {
+          "label": "5x",
+          "set": {
+            "Launcher/scale": "5"
+          }
+        },
+        {
+          "label": "6x",
+          "set": {
+            "Launcher/scale": "6"
+          }
+        }
+      ],
+      "defaults": {
+        "Launcher/scale": "3",
+        "Launcher/fullscreen": "0"
+      },
+      "when": {
+        "Launcher/fullscreen": "0"
+      }
+    },
+    {
+      "id": "widescreen",
+      "label": "Widescreen",
+      "group": "Display",
+      "help": "Experimental: shows more of the world as the window gets wider, with the HUD at the screen's edges (mstan's adaptive view). Off keeps the GBA's 3:2 picture.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "Launcher/adaptive_view": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "Launcher/adaptive_view": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "Launcher/adaptive_view": "0"
+      }
+    },
+    {
+      "id": "upscaling",
+      "label": "Upscaling",
+      "group": "Display",
+      "in": "hyperbolic",
+      "help": "Redraws the pixel art at 2, 3 or 4 times its size with HQx, smoothing edges and curves. Off keeps the original pixels.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "Hyperbolic/upscale": "0"
+          }
+        },
+        {
+          "label": "HQ2x",
+          "set": {
+            "Hyperbolic/upscale": "2"
+          }
+        },
+        {
+          "label": "HQ3x",
+          "set": {
+            "Hyperbolic/upscale": "3"
+          }
+        },
+        {
+          "label": "HQ4x",
+          "set": {
+            "Hyperbolic/upscale": "4"
+          }
+        }
+      ],
+      "defaults": {
+        "Hyperbolic/upscale": "0"
+      }
+    },
+    {
+      "id": "filter",
+      "label": "Scaling filter",
+      "group": "Display",
+      "help": "Nearest keeps pixels crisp. Sharp bilinear keeps them crisp and even at any size. Linear smooths the whole picture. Both smoothing filters turn integer scaling off.",
+      "choices": [
+        {
+          "label": "Nearest",
+          "set": {
+            "Launcher/linear_filter": "0",
+            "Launcher/sharp_filter": "0"
+          }
+        },
+        {
+          "label": "Sharp bilinear",
+          "set": {
+            "Launcher/linear_filter": "0",
+            "Launcher/sharp_filter": "1",
+            "Launcher/integer_scale": "0"
+          }
+        },
+        {
+          "label": "Linear",
+          "set": {
+            "Launcher/linear_filter": "1",
+            "Launcher/sharp_filter": "0",
+            "Launcher/integer_scale": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "Launcher/linear_filter": "0",
+        "Launcher/sharp_filter": "0"
+      }
+    },
+    {
+      "id": "integer_scale",
+      "label": "Integer scaling",
+      "group": "Display",
+      "help": "Keeps every game pixel exactly the same size; the rest of the screen gets side bars. Turns the smoothing filters off.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "Launcher/integer_scale": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "Launcher/integer_scale": "1",
+            "Launcher/linear_filter": "0",
+            "Launcher/sharp_filter": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "Launcher/integer_scale": "0"
+      }
+    },
+    {
+      "id": "side_bars",
+      "label": "Side bars",
+      "group": "Display",
+      "help": "What fills the space around the picture: a soft blurred glow of the game, or plain black.",
+      "choices": [
+        {
+          "label": "Blurred",
+          "set": {
+            "Launcher/ambient_bars": "1"
+          }
+        },
+        {
+          "label": "Black",
+          "set": {
+            "Launcher/ambient_bars": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "Launcher/ambient_bars": "1"
+      }
+    },
+    {
+      "id": "colour",
+      "label": "Colour correction",
+      "group": "Display",
+      "help": "GBA games were drawn bright for the original dark screen. Pick a screen to see the colours as intended; Vivid shows them as stored.",
+      "choices": [
+        {
+          "label": "Vivid",
+          "set": {
+            "Launcher/screen": "raw"
+          }
+        },
+        {
+          "label": "GBA",
+          "set": {
+            "Launcher/screen": "unlit"
+          }
+        },
+        {
+          "label": "GBA frontlit",
+          "set": {
+            "Launcher/screen": "frontlit"
+          }
+        },
+        {
+          "label": "GBA SP",
+          "set": {
+            "Launcher/screen": "backlit"
+          }
+        },
+        {
+          "label": "Classic",
+          "set": {
+            "Launcher/screen": "classic"
+          }
+        }
+      ],
+      "defaults": {
+        "Launcher/screen": "raw"
+      }
+    },
+    {
+      "id": "scanlines",
+      "label": "Scanlines",
+      "group": "Display",
+      "help": "Darkens every other line for a retro look, at 2x or larger.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "Launcher/scanlines": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "Launcher/scanlines": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "Launcher/scanlines": "0"
+      }
+    },
+    {
+      "id": "lcd_grid",
+      "label": "LCD grid",
+      "group": "Display",
+      "help": "Thin dark gaps between pixels like the GBA's screen, at 3x or larger.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "Launcher/lcd_grid": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "Launcher/lcd_grid": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "Launcher/lcd_grid": "0"
+      }
+    },
+    {
+      "id": "enhanced_audio",
+      "label": "Enhanced audio",
+      "group": "Sound",
+      "help": "A new high-precision mix of the games' music and effects, with clean resampling and cleaned-up instrument samples. Off plays the original sound.",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "Audio/enhanced": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "Audio/enhanced": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "Audio/enhanced": "1"
+      }
+    },
+    {
+      "id": "volume",
+      "label": "Volume",
+      "group": "Sound",
+      "help": "The games' volume.",
+      "slider": {
+        "key": "Launcher/volume",
+        "min": 0,
+        "max": 100,
+        "step": 5,
+        "format": "%g"
+      },
+      "defaults": {
+        "Launcher/volume": "100"
+      }
+    },
+    {
+      "id": "sample_rate",
+      "label": "Output rate",
+      "group": "Sound",
+      "advanced": true,
+      "help": "The sound output rate. 48 kHz suits most PCs.",
+      "choices": [
+        {
+          "label": "48 kHz",
+          "set": {
+            "Launcher/audio_freq": "48000"
+          }
+        },
+        {
+          "label": "44.1 kHz",
+          "set": {
+            "Launcher/audio_freq": "44100"
+          }
+        },
+        {
+          "label": "32 kHz",
+          "set": {
+            "Launcher/audio_freq": "32000"
+          }
+        }
+      ],
+      "defaults": {
+        "Launcher/audio_freq": "48000"
+      }
+    },
+    {
+      "id": "pause_unfocused",
+      "label": "Pause when unfocused",
+      "group": "Game",
+      "help": "Pauses the game while you're in another window.",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "Launcher/pause_unfocused": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "Launcher/pause_unfocused": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "Launcher/pause_unfocused": "1"
+      }
+    }
+  ],
+  "actions": [
+    {
+      "id": "saves",
+      "label": "Saves",
+      "help": "Your saves and save states, one folder per game.",
+      "open": "saves"
+    },
+    {
+      "id": "game_folder",
+      "label": "Game folder",
+      "help": "Hyperbolic's folder: put your Game Boy Advance BIOS in its bios folder as gba_bios.bin.",
+      "open": "game"
+    }
+  ]
+}
