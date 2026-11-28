@@ -44,8 +44,9 @@ BIOS.
 > [!WARNING]
 > **Early.** All three games start and reach play, but only each game's opening minutes have been run, mostly by
 > scripted tests on one Windows 11 PC. None has been played through on Hyperbolic. Saves, save states and
-> controllers are built in and barely tested. The Linux and Steam Deck AppImage is new: no one has played it on a
-> Linux desktop or a Steam Deck yet.
+> controllers are built in and barely tested. The Linux and Steam Deck AppImage is new: scripted runs of all three games
+> on one low-end Linux laptop are steady at 60 fps ([frame times](docs/PERFORMANCE.md)), but no one has played it
+> by hand or on a Steam Deck yet.
 
 > [!NOTE]
 > **Not official.** Hyperbolic is a fan project. It isn't made by, affiliated with or endorsed by the games' owners
