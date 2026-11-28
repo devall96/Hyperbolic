@@ -13,7 +13,7 @@
 - **Enhanced audio** for all three, music and effects: a new floating-point mixer for the games' own sound engine, with clean resampling and cleaned-up samples. One switch in the Audio menu.
 - **Upscaling** (HQ2x, HQ3x, HQ4x) that redraws the pixel art with smooth edges, window scale, borderless or exclusive fullscreen at your display's own resolution, integer scaling, sharp bilinear, scanlines, LCD grid, ghosting, and blurred or black side bars.
 - **Save states, rewind and fast-forward.**
-- **Widescreen (experimental)** and **cheats**, from mstan's ports plus new cheats for the first two games. All off by default.
+- **Widescreen (experimental)**, a switch in the in-game Display menu, and **cheats** on each game's CHEATS page, from mstan's ports plus new cheats for the first two games. All off by default.
 - **Each game in its own colours**, in the picker, the settings page and the in-game menu, with a card picture made from your ROM.
 - **Smoother frame pacing** than the engine it is built on: a fault that held a picture for 33 ms at scene loads is fixed.
 
