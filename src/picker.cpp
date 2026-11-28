@@ -492,7 +492,10 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
             const ImVec2 p1(p0.x + card_w, p0.y + card_h);
             ImGui::SetCursorScreenPos(p0);
             ImGui::PushID(i);
-            if (ImGui::InvisibleButton("card", ImVec2(card_w, card_h))) {
+            // The card plays the game; its foot holds the Play and Settings
+            // buttons, drawn below, so the card's own click area stops above them.
+            constexpr float kFootH = 40.0f + 28.0f;
+            if (ImGui::InvisibleButton("card", ImVec2(card_w, card_h - kFootH))) {
                 selected = i;
                 play(i);
             }
@@ -560,6 +563,52 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
                             state_hint(c.state), nullptr, card_w - 40);
             if (small) ImGui::PopFont();
             dl->PopClipRect();
+
+            // The card's foot: Play, and the game's own page (settings,
+            // controls, mods and cheats). Enter / A and Tab / Y do the same.
+            if (!dim) {
+                const float bh = 40.0f, by = p1.y - 14.0f - bh;
+                const float bw = (card_w - 28.0f - 10.0f) * 0.5f;
+                struct FootButton { const char* label; const char* keys; bool settings; float x; };
+                const FootButton buttons[2] = {
+                    {"Play", "Enter / A", false, p0.x + 14.0f},
+                    {"Settings", "Tab / Y", true, p0.x + 14.0f + bw + 10.0f},
+                };
+                for (const FootButton& b : buttons) {
+                    ImGui::SetCursorScreenPos(ImVec2(b.x, by));
+                    ImGui::PushID(i * 2 + (b.settings ? 1 : 0) + 1000);
+                    const bool clicked = ImGui::InvisibleButton("foot", ImVec2(bw, bh));
+                    const bool hovered = ImGui::IsItemHovered();
+                    ImGui::PopID();
+                    const ImVec2 b0(b.x, by), b1(b.x + bw, by + bh);
+                    if (b.settings) {
+                        dl->AddRectFilled(b0, b1, rgba(th.background, hovered ? 0.95f : 0.7f), 10.0f);
+                        dl->AddRect(b0, b1, rgba(accent, hovered ? 1.0f : 0.6f), 10.0f, 0, 1.5f);
+                    } else {
+                        dl->AddRectFilled(b0, b1, rgba(accent, hovered ? 1.0f : 0.85f), 10.0f);
+                    }
+                    if (body) ImGui::PushFont(body);
+                    const ImVec2 ls = ImGui::CalcTextSize(b.label);
+                    if (body) ImGui::PopFont();
+                    if (small) ImGui::PushFont(small);
+                    const ImVec2 ks = ImGui::CalcTextSize(b.keys);
+                    if (small) ImGui::PopFont();
+                    const float total = ls.x + 10.0f + ks.x;
+                    const float tx = b.x + (bw - total) * 0.5f;
+                    const unsigned ink = b.settings ? th.text : th.background;
+                    if (body) ImGui::PushFont(body);
+                    dl->AddText(ImVec2(tx, by + (bh - ls.y) * 0.5f), rgba(ink), b.label);
+                    if (body) ImGui::PopFont();
+                    if (small) ImGui::PushFont(small);
+                    dl->AddText(ImVec2(tx + ls.x + 10.0f, by + (bh - ks.y) * 0.5f + 1.0f),
+                                rgba(ink, 0.65f), b.keys);
+                    if (small) ImGui::PopFont();
+                    if (clicked) {
+                        selected = i;
+                        pick(i, b.settings);
+                    }
+                }
+            }
         }
 
         // Footer: what the keys do, and the last message.
@@ -577,7 +626,7 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
         else
             dl->AddText(ImVec2(margin, fy), rgba(kMuted),
                         "Left / Right: choose     Enter or A: play     Tab or Y: settings, "
-                        "controls and mods     Esc or B: quit");
+                        "controls, mods and cheats     Esc or B: quit");
         if (body) ImGui::PopFont();
         if (small) ImGui::PushFont(small);
         const char* legal = "Unofficial fan project. No game files included. Built on gbarecomp by "
