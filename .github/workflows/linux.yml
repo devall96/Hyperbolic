@@ -18,7 +18,8 @@ on:
         type: boolean
         default: false
   push:
-    branches: [main]
+    # claude/linux-port-*: the first runs, before this file is on main (remove when merged).
+    branches: [main, "claude/linux-port-*"]
     paths:
       - "src/**"
       - "games/**"
