@@ -31,8 +31,9 @@ each game's code is translated ahead of time into a native PC program with
 > anything taken from them here.
 
 > [!IMPORTANT]
-> **Made with AI.** Hyperbolic's own code, its changes to gbarecomp and recomp-ui, the icon and this page were
-> written by Claude, Anthropic's AI, through Claude Code. A human, [devall96](https://github.com/devall96), directs
+> **Made with AI.** Hyperbolic's own code, its changes to gbarecomp and recomp-ui, its art and this page were
+> written by Claude, Anthropic's AI, through Claude Code. The icon's artwork was generated with Google's Gemini to
+> devall96's brief (`art/icon/source`). A human, [devall96](https://github.com/devall96), directs
 > it and tests the builds, but no human reviews the code line by line. If you don't want to run code written that
 > way, don't run this.
 

@@ -138,7 +138,7 @@
 
   <div class="callout"><b>Bring your own ROMs and BIOS.</b> No game files are included, and none ever will be: the download holds no code, art or sound from any game, or from the BIOS. You need your own ROM of each game you want to play (USA releases) and a Game Boy Advance BIOS dumped from your own console. The first time you start a game, Hyperbolic builds it from your files on your PC with the recompiler and compiler it comes with (a minute or two, once). The pictures on the game cards are made from your ROMs there too.</div>
   <div class="callout green"><b>Standing on Matthew Stanley's work.</b> <a href="https://github.com/mstan">mstan</a> wrote gbarecomp and recomp-ui, and made the working ports of all three games that Hyperbolic starts from: <a href="https://github.com/mstan/DragonBallZLegacyOfGokuRecomp">The Legacy of Goku</a>, <a href="https://github.com/mstan/DragonBallZLegacyofGokuIIRecomp">The Legacy of Goku II</a> and <a href="https://github.com/mstan/DragonBallZBuusFuryRecomp">Buu's Fury</a>. If you want one game, well tested and updated often, use his port.</div>
-  <div class="callout green"><b>Made with AI.</b> Hyperbolic's code, the art and this page were written or made by Claude, Anthropic's AI, through Claude Code. <a href="https://github.com/devall96">devall96</a> came up with it, directs it and tests every build, but no human reviews the code line by line. You run it at your own risk.</div>
+  <div class="callout green"><b>Made with AI.</b> Hyperbolic's code, its art and this page were written or made by Claude, Anthropic's AI, through Claude Code, except the icon's artwork, which Google's Gemini generated to devall96's brief. <a href="https://github.com/devall96">devall96</a> came up with it, directs it and tests every build, but no human reviews the code line by line. You run it at your own risk.</div>
   <div class="callout green"><b>Not official.</b> A fan project, not affiliated with the games' owners or publishers, or with Nintendo, and for non-commercial use only.</div>
 
   <figure class="hero-shot">
@@ -208,16 +208,15 @@
     <tr><th>Game</th><th>1% low</th><th>0.1% low</th><th>Longest frame</th><th>Frames over 25 ms</th></tr>
     <tr><td>The Legacy of Goku</td><td class="num">55.8 fps</td><td class="num">42.1 fps</td><td class="num">50.6 ms</td><td class="num">2, at start-up</td></tr>
     <tr><td>The Legacy of Goku II</td><td class="num">57.8 fps</td><td class="num">56.9 fps</td><td class="num">17.8 ms</td><td class="num">0</td></tr>
-    <tr><td>Buu's Fury</td><td class="num">57.8 fps</td><td class="num">57.0 fps</td><td class="num">18.0 ms</td><td class="num">0</td></tr>
+    <tr><td>Buu's Fury</td><td class="num">57.8 fps</td><td class="num">57.1 fps</td><td class="num">17.7 ms</td><td class="num">0</td></tr>
   </table>
   </div>
-  <p class="release">With enhanced audio on. On the real BIOS, six of eight Buu's Fury runs matched its row; two runs each had a burst of stalls (0.1 to 0.5 s) during the opening scenes, cause not yet found. The full method and numbers are in <a href="https://github.com/devall96/Hyperbolic/blob/main/docs/PERFORMANCE.md">PERFORMANCE.md</a>.</p>
+  <p class="release">With enhanced audio on, all three on the real BIOS. Earlier stalls in Buu's Fury turned out to be a controller plugged in or dropping off USB, which froze the game for a fraction of a second; that is fixed. The full method and numbers are in <a href="https://github.com/devall96/Hyperbolic/blob/main/docs/PERFORMANCE.md">PERFORMANCE.md</a>.</p>
 
   <h2>Known issues</h2>
   <p class="kicker">What release 0.1 doesn't get right yet.</p>
   <ul>
     <li><b>Only the opening of each game</b> has been run. Later areas, bosses and endings are untested.</li>
-    <li><b>Buu's Fury</b> stalled for a fraction of a second, a few times, during the opening scenes in two of eight timed runs. The cause is not known yet.</li>
     <li><b>The Legacy of Goku</b> holds one picture for 50 ms once at start-up, between logos, and one for 33 ms as the title appears.</li>
     <li><b>Widescreen</b> is mstan's and has open reports upstream: dialogue text cut off at the top in Buu's Fury, and stalls entering areas in The Legacy of Goku II. Neither showed up in the scenes tested here, so neither is confirmed fixed.</li>
     <li><b>Cheats can change your save.</b> Try them on a save you don't mind losing.</li>

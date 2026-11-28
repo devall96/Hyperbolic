@@ -3,8 +3,8 @@
 
     python art/site/make_site_art.py
 
-Original art from this script alone (needs Pillow and the Bangers and Kanit fonts in
-third_party/fonts): the hyperbola mark and the name on deep indigo. Writes
+Needs Pillow, the Bangers and Kanit fonts in third_party/fonts and the app icon
+(art/icon/make_icon.py): the icon, the name and the games' three marks on deep indigo. Writes
 docs/art/banner.png (1280x360) and docs/art/social-card.png (1200x630), and
 copies the icon to docs/art/icon.png and docs/art/favicon.png.
 """
@@ -56,7 +56,11 @@ def card(w, h, name_size, tag_size, tagline, out):
     d.line([(0, h * ss), (w * ss, 0)], fill=(0x2A, 0x2A, 0x50), width=2 * ss)
     mark = h * 0.30
     cx = w * 0.20
-    hyperbola(d, cx, h * 0.5, mark, max(6, int(h * 0.035)), GOLD, ORANGE, ss)
+    # The app icon as the mark.
+    icon = Image.open(os.path.join(ROOT, "art", "icon", "hyperbolic_1024.png")).convert("RGBA")
+    side = int(mark * 2 * ss)
+    icon = icon.resize((side, side), Image.LANCZOS)
+    img.paste(icon, (int((cx - mark) * ss), int((h * 0.5 - mark) * ss)), icon)
     name = ImageFont.truetype(FONT, name_size * ss)
     tag = ImageFont.truetype(FONT_BODY, tag_size * ss)
     x = (cx + mark + w * 0.05) * ss
