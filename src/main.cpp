@@ -337,9 +337,14 @@ std::string g_ini_path;                    // <exe dir>/hyperbolic.ini
 // Graphics > Upscaling: 0 off, or the HQx factor (2, 3, 4).
 int g_upscale = 0;
 const char* const kUpscaleLabels[] = {"Off", "HQ2x", "HQ3x", "HQ4x"};
+// A game started straight from a ROM (--game, as RecompLauncher and Quiver do)
+// opens its settings page first, so controls can be rebound there. Off: the
+// game starts at once. RecompLauncher sets it from the game's page.
+int g_settings_first = 0;
 
 void load_settings() {
     g_upscale = 0;
+    g_settings_first = 0;
     std::FILE* f = std::fopen(g_ini_path.c_str(), "r");
     if (!f) return;
     char line[128];
@@ -347,6 +352,9 @@ void load_settings() {
         int up = 0;
         if (std::sscanf(line, " upscale = %d", &up) == 1 && (up == 0 || (up >= 2 && up <= 4)))
             g_upscale = up;
+        int first = 0;
+        if (std::sscanf(line, " settings_first = %d", &first) == 1)
+            g_settings_first = first ? 1 : 0;
     }
     std::fclose(f);
 }
@@ -356,6 +364,7 @@ void save_settings() {
     if (!f) return;
     std::fprintf(f, "# Hyperbolic's own settings, shared by the three games.\n[Hyperbolic]\n");
     if (g_upscale) std::fprintf(f, "upscale = %d\n", g_upscale);
+    if (g_settings_first) std::fprintf(f, "settings_first = 1\n");
     std::fclose(f);
 }
 
@@ -472,7 +481,10 @@ int run_one_game(const HbGame& game, std::vector<std::string> args, std::string 
     // (config.ini adaptive_view), off by default.
     opts.launcher_expose_adaptive_view = true;
     opts.ui_native_view_label = "Off";
-    opts.ui_adaptive_view_label = "Widescreen";
+    opts.ui_adaptive_view_label = "On";
+    opts.ui_view_mode_row_label = "Widescreen";
+    opts.ui_view_mode_row_description =
+        "Experimental: shows more of the world as the window gets wider.";
     opts.freely_resizable_window = true;
     opts.ambient_bars_default = true;
     opts.expose_assist_tools = true;
@@ -481,7 +493,9 @@ int run_one_game(const HbGame& game, std::vector<std::string> args, std::string 
     opts.launcher_hide_skip_launcher = true;
     // Closing a game's page goes back to the picker (it waits for this
     // process); the button says so.
-    opts.launcher_back_button_label = "BACK TO HYPERBOLIC";
+    // Under RecompLauncher there is no picker: the page's button just closes.
+    opts.launcher_back_button_label =
+        std::getenv("RECOMPLAUNCHER") ? "CLOSE" : "BACK TO HYPERBOLIC";
     opts.rewind_history_seconds = 30;
     opts.rewind_capture_interval_frames = 15;
     opts.launcher_expose_sharp_filter = true;
@@ -511,7 +525,7 @@ int run_one_game(const HbGame& game, std::vector<std::string> args, std::string 
 
     if (!game_rom.empty()) {
         if (!has_arg(args, "--launcher") && !has_arg(args, "--no-launcher"))
-            args.insert(args.begin() + 1, "--no-launcher");
+            args.insert(args.begin() + 1, g_settings_first ? "--launcher" : "--no-launcher");
         const char* mode = std::getenv("RECOMPLAUNCHER_MODE");
         if (mode && std::strcmp(mode, "bigpicture") == 0 && !has_arg(args, "--fullscreen") &&
             !has_arg(args, "--window"))
