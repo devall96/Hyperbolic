@@ -104,7 +104,7 @@ Deck, add the AppImage to Steam (*Add a Non-Steam Game*) to play it in Game Mode
   and HQ4x upscaling, integer scaling, sharp bilinear, scanlines, LCD grid and ghosting, and blurred or black side
   bars.
 - **Save states, rewind and fast-forward**, and keyboard or controller with rebinding.
-- **Widescreen (experimental)**: Display > View mode in the in-game menu or the settings page, off by default (mstan's
+- **Widescreen (experimental)**: Display > Widescreen in the in-game menu or on the settings page, off by default (mstan's
   adaptive view for all three games).
 - **Cheats** on each game's CHEATS page, from mstan's ports plus new cheats for the first two games. All off by
   default, and they change your save permanently (see the warning on that page).

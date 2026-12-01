@@ -636,6 +636,30 @@
       "defaults": {
         "Launcher/pause_unfocused": "1"
       }
+    },
+    {
+      "id": "controls_page",
+      "label": "Controls page before play",
+      "group": "Game",
+      "in": "hyperbolic",
+      "help": "Opens Hyperbolic's settings page before the game starts, where you can rebind the controller and keyboard (Controls) and set the stick's dead zone. Press Play there to start. Off starts the game at once.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "Hyperbolic/settings_first": "0"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "Hyperbolic/settings_first": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "Hyperbolic/settings_first": "0"
+      }
     }
   ],
   "actions": [
