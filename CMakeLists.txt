@@ -19,6 +19,10 @@ set(GBARECOMP_RUNTIME_UI_ROOT "${RECOMP_UI_ROOT}"
     CACHE PATH "recomp-ui root used by the live GBA runtime overlay")
 set(GBARECOMP_ENABLE_MODS ON CACHE BOOL "Enable the mod catalog (cheats, view features)" FORCE)
 set(GBARECOMP_EMBED_SRC_DIR OFF CACHE BOOL "Keep the build machine path out of Hyperbolic.exe" FORCE)
+# The player's own GBA BIOS (recompiled from their file) services every SWI and
+# IRQ; never the BIOS HLE. Everything else follows the engine's execution profile.
+set(GBARECOMP_BIOS_IMPLEMENTATION_PIN LLE)
+set(GBARECOMP_BUILD_PROFILE release CACHE STRING "Optimized distribution build (-O3, no debug rings)" FORCE)
 # Graphics > Upscaling: the engine's HQ2x/HQ3x/HQ4x, from the hqx library
 # (LGPL-2.1+), built as a separate, replaceable gbarecomp-hqx.dll and shipped
 # with its source (gbarecomp/third_party/hqx).
