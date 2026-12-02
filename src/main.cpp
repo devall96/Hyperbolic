@@ -25,6 +25,7 @@
 #include "game_module.h"
 #include "games.h"
 #include "launch_checks.h"
+#include "macos_bundle.h"
 #include "picker.h"
 #include "runtime.h"
 #include "host_window.h"
@@ -109,6 +110,9 @@ std::string self_path(const char* argv0) {
     wchar_t buf[32768];
     const DWORD n = GetModuleFileNameW(nullptr, buf, 32768);
     if (n > 0 && n < 32768) return path_string(fs::path(std::wstring(buf, n)));
+#elif defined(__APPLE__)
+    const std::string exe = hyperbolic_macos_executable_path();
+    if (!exe.empty()) return exe;
 #else
     std::error_code ec;
     const fs::path exe = fs::read_symlink("/proc/self/exe", ec);
@@ -116,6 +120,16 @@ std::string self_path(const char* argv0) {
 #endif
     std::error_code ec2;
     return path_string(fs::absolute(argv0 ? argv0 : "Hyperbolic", ec2));
+}
+
+// A relative ROM path means the folder Hyperbolic was started from. A
+// Hyperbolic.app changes to its data folder first and passes that folder in
+// HYPERBOLIC_CALLER_CWD (src/macos_bundle.cpp); elsewhere it is unset.
+fs::path caller_relative(const std::string& path) {
+    fs::path p = fs::u8path(path);
+    const char* cwd = std::getenv("HYPERBOLIC_CALLER_CWD");
+    if (cwd && cwd[0] && p.is_relative()) p = fs::path(cwd) / p;
+    return p;
 }
 
 // Starts this program again with `args` and waits for it. Returns its exit
@@ -549,6 +563,11 @@ int run_one_game(const HbGame& game, std::vector<std::string> args, std::string 
 }  // namespace
 
 int main(int argc, char** argv) {
+    // A Hyperbolic.app runs from its data folder (src/macos_bundle.cpp): the
+    // engine finds its writable files next to argv[0], so argv[0] moves there.
+    // The picker still starts the real program (self_path) for each game.
+    static std::string bundled_argv0 = hyperbolic_macos_enter_data_folder();
+    if (!bundled_argv0.empty() && argc > 0) argv[0] = bundled_argv0.data();
     std::vector<std::string> args(argv, argv + argc);
     // Before anything starts SDL's controller support (the settings page can,
     // ahead of the game): SDL's device notifications and raw-input handling on
@@ -564,7 +583,8 @@ int main(int argc, char** argv) {
         return 0;
     }
     const std::string exe = self_path(argc > 0 ? argv[0] : nullptr);
-    const std::string exe_dir = path_string(fs::u8path(exe).parent_path());
+    const std::string exe_dir = path_string(
+        fs::u8path(bundled_argv0.empty() ? exe : bundled_argv0).parent_path());
 
     if (take_flag(args, "--list-games")) {
         for (std::size_t i = 0; i < hb_game_count(); ++i) {
@@ -582,7 +602,7 @@ int main(int argc, char** argv) {
     if (!game_rom.empty()) {
         // The game runs from Hyperbolic's folder: keep the ROM path good there.
         std::error_code ec;
-        const fs::path abs = fs::absolute(fs::u8path(game_rom), ec);
+        const fs::path abs = fs::absolute(caller_relative(game_rom), ec);
         if (!ec) game_rom = path_string(abs);
     }
 
@@ -616,7 +636,7 @@ int main(int argc, char** argv) {
             std::vector<std::pair<std::string, const HbGame*>> jobs = {{game_rom, game}};
             for (const std::string& r : more) {
                 std::error_code ec;
-                const fs::path abs = fs::absolute(fs::u8path(r), ec);
+                const fs::path abs = fs::absolute(caller_relative(r), ec);
                 const std::string path = ec ? r : path_string(abs);
                 const std::string sha = hyperbolic_file_sha1(path);
                 const HbGame* g = hb_game_for_sha1(sha);

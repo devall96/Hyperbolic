@@ -31,6 +31,14 @@ set(GBARECOMP_ENABLE_HQ2X ON CACHE BOOL "" FORCE)
 # the three games are separate modules, loaded one per process.
 set(GBARECOMP_GAME_MODULE ON CACHE BOOL "" FORCE)
 
+# macOS: no runtime self-heal compiler. The games' code is fully static, and on
+# a Mac without Xcode's tools the `c++` it would run is Apple's stub, which pops
+# the "install developer tools" dialog. A miss still runs on the interpreter
+# bridge and is reported (GBARECOMP_SELFHEAL_RECOMPILE=1 turns healing back on).
+if(APPLE)
+    set(GBARECOMP_SELFHEAL_RECOMPILE_DEFAULT OFF CACHE BOOL "" FORCE)
+endif()
+
 add_subdirectory("${GBARECOMP_ROOT}" gbarecomp_build EXCLUDE_FROM_ALL)
 
 add_executable(Hyperbolic
@@ -41,6 +49,7 @@ add_executable(Hyperbolic
     src/game_build.cpp
     src/build_screen.cpp
     src/boxart.cpp
+    src/macos_bundle.cpp
     src/games/webfoot_audio.cpp
     # Game-side view code from mstan's ports (PolyForm Noncommercial; see
     # THIRD_PARTY_NOTICES.md). It reads the running game; none of it is made

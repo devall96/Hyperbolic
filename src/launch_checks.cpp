@@ -29,8 +29,12 @@ bool has_own_output() {
     const HANDLE h = GetStdHandle(STD_ERROR_HANDLE);
     if (h == nullptr || h == INVALID_HANDLE_VALUE) return false;
     return GetFileType(h) != FILE_TYPE_UNKNOWN;
+#elif defined(__APPLE__)
+    // Opened from Finder (or by a launcher through `open`), the output goes
+    // nowhere: keep a log unless Hyperbolic runs in a terminal.
+    return isatty(fileno(stderr)) != 0;
 #else
-    return true;  // Linux/macOS: only RecompLauncher starts switch to the file.
+    return true;  // Linux: only RecompLauncher starts switch to the file.
 #endif
 }
 
