@@ -1,0 +1,49 @@
+# Every file the macOS release (tools/package_macos.sh) may hold, as regular
+# expressions on the path inside the stage folder (forward slashes, whole path
+# must match). The same rules as package_allowlist.txt (the Windows zip): a new
+# kind of file has to be added here on purpose, and nothing made from a game
+# belongs on this list. The audit runs before signing, so no _CodeSignature yet.
+
+# RecompLauncher reads this from the top of the release, beside the app.
+recomplauncher\.json
+
+# The app: program, SDL2, Info.plist, icon, build stamp.
+Hyperbolic\.app/Contents/Info\.plist
+Hyperbolic\.app/Contents/MacOS/Hyperbolic
+Hyperbolic\.app/Contents/Frameworks/libSDL2-2\.0\.0\.dylib
+Hyperbolic\.app/Contents/Resources/Hyperbolic\.icns
+Hyperbolic\.app/Contents/Resources/\.build-stamp
+
+# Graphics > Upscaling: the hqx library (LGPL-2.1+), a replaceable dylib, and its source.
+Hyperbolic\.app/Contents/Resources/gbarecomp-hqx\.dylib
+Hyperbolic\.app/Contents/Resources/third-party/hqx/(AUTHORS|COPYING|README\.md|CMakeLists\.txt|common\.h|hqx\.h|init\.c|hq[234]x\.c)
+
+# Documents and licences.
+Hyperbolic\.app/Contents/Resources/README\.txt
+Hyperbolic\.app/Contents/Resources/THIRD_PARTY_NOTICES\.md
+Hyperbolic\.app/Contents/Resources/recomplauncher\.json
+Hyperbolic\.app/Contents/Resources/licenses/[A-Za-z0-9.\-]+\.(txt|md)
+
+# Fonts and Hyperbolic's own art (never box art: that is made from the player's ROM).
+Hyperbolic\.app/Contents/Resources/assets/fonts/(LatoLatin-Bold|LatoLatin-Regular|NotoSansSymbols2-Regular|OpenMoji-black-glyf|ui_body|ui_bold|ui_title)\.ttf
+Hyperbolic\.app/Contents/Resources/assets/fonts/licenses/[A-Za-z0-9.\-]+\.txt
+Hyperbolic\.app/Contents/Resources/assets/img/(brand_game|pad_gba|verdict_bad|verdict_none|verdict_ok|verdict_warn)\.tga
+Hyperbolic\.app/Contents/Resources/assets/img/(flags|icon)\.png
+
+# Each game's recompiler config (function addresses, no code) and its licence.
+Hyperbolic\.app/Contents/Resources/games/(buu|log|log2)/(game\.toml|CHEATS\.md|LICENSE-mstan-PolyForm-NC\.md|PERMISSIONS-mstan\.md)
+
+# Preloaded mod packages (manifests only).
+Hyperbolic\.app/Contents/Resources/mods/packages/[a-z0-9.\-]+/1\.0\.0/manifest\.toml
+
+# The game kit: recompiler, module SDK, and the Zig compiler (checked file by
+# file against the pristine toolchain by --trusted).
+Hyperbolic\.app/Contents/Resources/gamekit/KIT_ID
+Hyperbolic\.app/Contents/Resources/gamekit/gba_bios\.toml
+Hyperbolic\.app/Contents/Resources/gamekit/gba_recompile
+Hyperbolic\.app/Contents/Resources/gamekit/sdk/[a-z0-9_]+\.(h|cpp)
+Hyperbolic\.app/Contents/Resources/gamekit/zig/.+
+
+# Empty folders for the player's own files, with a note in each.
+Hyperbolic\.app/Contents/Resources/roms/PUT YOUR ROMS HERE\.txt
+Hyperbolic\.app/Contents/Resources/bios/PUT YOUR BIOS HERE\.txt
