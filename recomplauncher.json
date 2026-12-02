@@ -91,7 +91,8 @@
         "rom-log"
       ],
       "saves": [
-        "{install}/saves/log"
+        "{install}/saves/log",
+        "{data}/saves/log"
       ]
     },
     {
@@ -104,7 +105,8 @@
         "rom-log2"
       ],
       "saves": [
-        "{install}/saves/log2"
+        "{install}/saves/log2",
+        "{data}/saves/log2"
       ]
     },
     {
@@ -117,13 +119,16 @@
         "rom-buu"
       ],
       "saves": [
-        "{install}/saves/buu"
+        "{install}/saves/buu",
+        "{data}/saves/buu"
       ]
     }
   ],
   "start": {
     "program": [
-      "Hyperbolic.exe"
+      "Hyperbolic.exe",
+      "Hyperbolic.app",
+      "Hyperbolic.app/Contents/MacOS/Hyperbolic"
     ],
     "args": [],
     "env": {
@@ -132,7 +137,9 @@
   },
   "prepare": {
     "program": [
-      "Hyperbolic.exe"
+      "Hyperbolic.exe",
+      "Hyperbolic.app",
+      "Hyperbolic.app/Contents/MacOS/Hyperbolic"
     ],
     "args": [
       "--prepare",
@@ -143,7 +150,8 @@
     "label": "Building each game from your ROM (once, a minute or two each). Needs your Game Boy Advance BIOS in the bios folder."
   },
   "saves": [
-    "{install}/saves"
+    "{install}/saves",
+    "{data}/saves"
   ],
   "config": [
     {
@@ -151,7 +159,12 @@
       "format": "ini",
       "file": [
         {
-          "path": "{install}/config.ini"
+          "path": "{install}/config.ini",
+          "if": "{install}/Hyperbolic.exe"
+        },
+        {
+          "path": "{data}/config.ini",
+          "if": "{install}/Hyperbolic.app"
         }
       ]
     },
@@ -160,7 +173,12 @@
       "format": "ini",
       "file": [
         {
-          "path": "{install}/hyperbolic.ini"
+          "path": "{install}/hyperbolic.ini",
+          "if": "{install}/Hyperbolic.exe"
+        },
+        {
+          "path": "{data}/hyperbolic.ini",
+          "if": "{install}/Hyperbolic.app"
         }
       ]
     }
@@ -168,17 +186,32 @@
   "folders": {
     "saves": [
       {
-        "path": "{install}/saves"
+        "path": "{install}/saves",
+        "if": "{install}/Hyperbolic.exe"
+      },
+      {
+        "path": "{data}/saves",
+        "if": "{install}/Hyperbolic.app"
       }
     ],
     "logs": [
       {
-        "path": "{install}/logs"
+        "path": "{install}/logs",
+        "if": "{install}/Hyperbolic.exe"
+      },
+      {
+        "path": "{data}/logs",
+        "if": "{install}/Hyperbolic.app"
       }
     ],
     "game": [
       {
-        "path": "{install}"
+        "path": "{install}",
+        "if": "{install}/Hyperbolic.exe"
+      },
+      {
+        "path": "{data}",
+        "if": "{install}/Hyperbolic.app"
       }
     ]
   },
@@ -196,7 +229,7 @@
       "id": "window",
       "label": "Window",
       "group": "Display",
-      "help": "Play in a window, in a borderless fullscreen window, or in exclusive fullscreen. Fullscreen keeps your desktop's resolution.",
+      "help": "Play in a window, in a borderless fullscreen window, or in exclusive fullscreen. Fullscreen keeps your desktop's resolution. On a Mac, Exclusive is the same as Borderless.",
       "choices": [
         {
           "label": "Windowed",
@@ -622,8 +655,13 @@
     {
       "id": "game_folder",
       "label": "Game folder",
-      "help": "Hyperbolic's folder: put your Game Boy Advance BIOS in its bios folder as gba_bios.bin.",
+      "help": "Hyperbolic's folder (on a Mac, its data folder): put your Game Boy Advance BIOS in its bios folder as gba_bios.bin.",
       "open": "game"
     }
-  ]
+  ],
+  "system": {
+    "macos": {
+      "version": "15"
+    }
+  }
 }

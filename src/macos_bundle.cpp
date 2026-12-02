@@ -52,6 +52,43 @@ fs::path pick_data_folder(const fs::path& app) {
            "Hyperbolic";
 }
 
+// Copies a file or a folder tree from the bundle into the data folder, owner-
+// writable. Not fs::copy(recursive): it keeps the bundle's modes, so from a
+// read-only app (installed by another user, or locked) a copied folder would
+// come out read-only and refuse its own contents, and the next update could
+// not overwrite a copied file.
+bool copy_writable(const fs::path& from, const fs::path& to) {
+    std::error_code ec;
+    const auto put_file = [&](const fs::path& src, const fs::path& dst) {
+        if (fs::exists(dst, ec))
+            fs::permissions(dst, fs::perms::owner_write, fs::perm_options::add, ec);
+        ec.clear();
+        fs::copy_file(src, dst, fs::copy_options::overwrite_existing, ec);
+        if (!ec) fs::permissions(dst, fs::perms::owner_write, fs::perm_options::add, ec);
+    };
+    if (!fs::is_directory(from, ec)) {
+        put_file(from, to);
+        return !ec;
+    }
+    fs::create_directories(to, ec);
+    fs::permissions(to, fs::perms::owner_all, fs::perm_options::add, ec);
+    for (auto it = fs::recursive_directory_iterator(from, ec);
+         !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        const fs::path dst = to / fs::relative(it->path(), from, ec);
+        if (ec) break;
+        if (it->is_symlink(ec)) {
+            fs::remove(dst, ec);
+            fs::copy_symlink(it->path(), dst, ec);
+        } else if (it->is_directory(ec)) {
+            fs::create_directories(dst, ec);
+            fs::permissions(dst, fs::perms::owner_all, fs::perm_options::add, ec);
+        } else {
+            put_file(it->path(), dst);
+        }
+    }
+    return !ec;
+}
+
 // Copies what the app ships into the data folder, once per build.
 void sync_shipped_files(const fs::path& resources, const fs::path& data) {
     std::error_code ec;
@@ -60,22 +97,23 @@ void sync_shipped_files(const fs::path& resources, const fs::path& data) {
 
     // A removed preloaded mod must go: replace the shipped packages wholesale.
     fs::remove_all(data / "mods" / "packages", ec);
-    const auto opts = fs::copy_options::recursive | fs::copy_options::overwrite_existing;
+    bool ok = true;
     for (const char* item : {"assets", "games", "third-party", "licenses",
                              "recomplauncher.json", "README.txt", "THIRD_PARTY_NOTICES.md"}) {
         const fs::path from = resources / item;
-        if (fs::exists(from, ec)) fs::copy(from, data / item, opts, ec);
+        if (fs::exists(from, ec)) ok = copy_writable(from, data / item) && ok;
     }
     if (fs::exists(resources / "mods" / "packages", ec)) {
         fs::create_directories(data / "mods", ec);
-        fs::copy(resources / "mods" / "packages", data / "mods" / "packages", opts, ec);
+        ok = copy_writable(resources / "mods" / "packages", data / "mods" / "packages") && ok;
     }
     for (const char* dir : {"roms", "bios", "saves"}) fs::create_directories(data / dir, ec);
     for (const char* hint : {"roms/PUT YOUR ROMS HERE.txt", "bios/PUT YOUR BIOS HERE.txt"}) {
-        if (fs::exists(resources / hint, ec))
-            fs::copy_file(resources / hint, data / hint, fs::copy_options::overwrite_existing, ec);
+        if (fs::exists(resources / hint, ec)) ok = copy_writable(resources / hint, data / hint) && ok;
     }
-    std::ofstream(data / ".build-stamp", std::ios::binary) << stamp;
+    // Only a complete copy is stamped: a failed one is tried again next start.
+    if (ok) std::ofstream(data / ".build-stamp", std::ios::binary) << stamp;
+    else std::fprintf(stderr, "[hyperbolic] could not copy all of the app's files to %s\n", data.c_str());
 }
 
 bool quarantined(const fs::path& p) {
@@ -105,21 +143,8 @@ fs::path usable_kit(const fs::path& kit, const fs::path& data, const std::string
     const fs::path copy = data / "gamekit";
     if (read_all(copy / ".build-stamp") != stamp || quarantined(copy / "zig" / "zig")) {
         fs::remove_all(copy, ec);
-        // Not fs::copy(recursive): it keeps the bundle's read-only modes, and a
-        // copied read-only folder then refuses its own contents.
-        fs::create_directories(copy, ec);
-        for (auto it = fs::recursive_directory_iterator(kit, ec);
-             !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
-            const fs::path to = copy / fs::relative(it->path(), kit, ec);
-            if (it->is_symlink(ec)) fs::copy_symlink(it->path(), to, ec);
-            else if (it->is_directory(ec)) fs::create_directories(to, ec);
-            else fs::copy_file(it->path(), to, fs::copy_options::overwrite_existing, ec);
-            if (!ec && !fs::is_symlink(to))
-                fs::permissions(to, fs::perms::owner_write, fs::perm_options::add, ec);
-        }
-        if (ec) {
-            std::fprintf(stderr, "[hyperbolic] cannot copy the game kit to %s: %s\n",
-                         copy.c_str(), ec.message().c_str());
+        if (!copy_writable(kit, copy)) {
+            std::fprintf(stderr, "[hyperbolic] cannot copy the game kit to %s\n", copy.c_str());
             return kit;
         }
         clear_quarantine(copy);
