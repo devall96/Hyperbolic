@@ -50,7 +50,14 @@ res="$contents/Resources"
 # The official Zig build the game kit carries needs macOS 15.
 min_macos=15.0
 jobs="$(sysctl -n hw.ncpu)"
-python="${PYTHON:-python3}"
+# A python3 with numpy (Homebrew's numpy is built for its newest pythons), else python3.
+python="${PYTHON:-}"
+if [[ -z "$python" ]]; then
+    for p in python3.15 python3.14 python3.13 python3.12 python3; do
+        if command -v "$p" >/dev/null && "$p" -c 'import numpy' 2>/dev/null; then python="$p"; break; fi
+    done
+    python="${python:-python3}"
+fi
 
 [[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] ||
     { echo "build on an Apple Silicon Mac" >&2; exit 1; }
