@@ -7,10 +7,10 @@
 **[Website](https://devall96.github.io/Hyperbolic/)** · **[Releases](https://github.com/devall96/Hyperbolic/releases)** ·
 **[Frame times](docs/PERFORMANCE.md)**
 
-**Hyperbolic** brings *Dragon Ball Z: The Legacy of Goku*, *The Legacy of Goku II* and *Buu's Fury* to PC from one
-launcher, as **static recompilations** with enhanced audio, HQx upscaling, widescreen, save states, rewind and
+**Hyperbolic** brings *Dragon Ball Z: The Legacy of Goku*, *The Legacy of Goku II* and *Buu's Fury* to Windows and
+Apple Silicon Macs from one launcher, as **static recompilations** with enhanced audio, HQx upscaling, widescreen, save states, rewind and
 controller support. Each game's code is translated ahead of time into a native program with
-[gbarecomp](https://github.com/mstan/gbarecomp), built on your PC from **your own ROM**. Bring your own ROMs and
+[gbarecomp](https://github.com/mstan/gbarecomp), built on your computer from **your own ROM**. Bring your own ROMs and
 BIOS.
 
 | Game | Year | Game code | Status in Hyperbolic |
@@ -44,21 +44,32 @@ BIOS.
 > [!WARNING]
 > **Early.** All three games start and reach play, but only each game's opening minutes have been run, mostly by
 > scripted tests on one Windows 11 PC. None has been played through on Hyperbolic. Saves, save states and
-> controllers are built in and barely tested. Windows only.
+> controllers are built in and barely tested. The Mac app has been run to each game's title screen on one
+> MacBook Air (M4); controllers haven't been tried on a Mac yet.
 
 > [!NOTE]
 > **Not official.** Hyperbolic is a fan project. It isn't made by, affiliated with or endorsed by the games' owners
 > or publishers, by Nintendo, or by the authors of gbarecomp.
 
+## On a Mac
+
+**On a Mac** (Apple Silicon, macOS 15 or newer): download **hyperbolic-&lt;version&gt;-macos-arm64.zip**, open it and
+move `Hyperbolic.app` to Applications. Hyperbolic isn't notarized by Apple, so the first time macOS refuses to open
+it: go to *System Settings → Privacy & Security*, choose *Open Anyway* next to the message about Hyperbolic and
+confirm (once per version). Then drop your BIOS and ROMs on the window. You don't need Xcode. Your saves and settings
+live in `~/Library/Application Support/Hyperbolic`; [`docs/macos.md`](docs/macos.md) has the details, launchers and
+troubleshooting.
+
 ## With RecompLauncher or Quiver
 
-**With [RecompLauncher](https://recomplauncher.com)** (Windows): install Hyperbolic there and it shows the three games
+**With [RecompLauncher](https://recomplauncher.com)** (Windows and Macs): install Hyperbolic there and it shows the three games
 as three tiles. On each game's setup screen pick your ROM (the .gba, or a .zip with it inside); the launcher checks
 it, Hyperbolic builds that game from it (once, a minute or two), and Play starts the game straight away, with
 Hyperbolic's settings on the game's page. Put your Game Boy Advance BIOS in the `bios` folder as `gba_bios.bin`
-first (the game page's *Game folder* button opens Hyperbolic's folder): all three games need it.
+first (the game page's *Game folder* button opens Hyperbolic's folder; on a Mac, the data folder RecompLauncher
+gives it): all three games need it.
 [Quiver Launcher](https://quiverlauncher.com) lists Hyperbolic too. Scripts and shortcuts can start straight into a
-game with `Hyperbolic.exe --game <your ROM>`.
+game with `Hyperbolic.exe --game <your ROM>` (on a Mac, `Hyperbolic.app/Contents/MacOS/Hyperbolic --game <your ROM>`).
 
 ## How it works
 
@@ -67,8 +78,8 @@ game with `Hyperbolic.exe --game <your ROM>`.
   its own ROM, saves and save states.
 - **Your files are identified by their SHA-1.** Drop a `.gba` file or the BIOS on the picker, or put ROMs in the
   `roms` folder; Hyperbolic works out which game each one is. Only the USA releases listed below are supported.
-- **The game is built on your PC.** The first time you start a game, Hyperbolic recompiles your ROM and compiles the
-  result into a module (`native\<game>-cart.dll`) with the game kit that comes with it (the recompiler and the
+- **The game is built on your computer.** The first time you start a game, Hyperbolic recompiles your ROM and compiles the
+  result into a module (`native\<game>-cart.dll`, `.dylib` on a Mac) with the game kit that comes with it (the recompiler and the
   [Zig](https://ziglang.org) C++ compiler). This takes a few minutes, once per game. It is built again only when an
   update changes the recompiler or the game's function map.
 - **The three games are never linked into one program.** Each is its own module, loaded by its own process.
@@ -104,7 +115,7 @@ game with `Hyperbolic.exe --game <your ROM>`.
 
 - Nothing is sent anywhere: no accounts, no telemetry, no update checks.
 - Saves are in `saves\<game>`, settings in `config.ini` and `keybinds.ini`, the game built from your ROM in
-  `native`. All of it stays next to `Hyperbolic.exe`.
+  `native`. All of it stays next to `Hyperbolic.exe` (on a Mac, in `~/Library/Application Support/Hyperbolic`).
 
 ## Building it
 
@@ -127,6 +138,11 @@ ROMs, `--play buu` (or `log`, `log2`) starts one game, and `--game <rom>` starts
 belongs to. `python tools\smoke_run.py --rom <rom>` runs a game with scripted button presses and saves a contact
 sheet of what it showed.
 
+On a Mac, see [`docs/macos.md`](docs/macos.md). Releases: `tools\package_release.ps1` makes the Windows zip,
+`tools/package_macos.sh <version>` the Mac zip (also built by [`.github/workflows/macos.yml`](.github/workflows/macos.yml)).
+Both go through `tools/audit_package.py`, which refuses ROMs, BIOS files, saves, settings, images made from a ROM,
+code recompiled from a ROM or the BIOS, and personal paths.
+
 ## Layout
 
 - `src/` Hyperbolic's own code: the picker, the per-game start, and building a game from a ROM.
@@ -134,7 +150,8 @@ sheet of what it showed.
 - `src/games/webfoot_audio.cpp` the enhanced-audio mixer.
 - `mods/preloaded/` cheats and view features (all off by default), from mstan's ports and Hyperbolic's own.
 - `docs/` the website (`index.html`, own art only), release notes and the frame-time report.
-- `tools/audit_package.py`, `tools/package_release.ps1`: the release package and its check for game data.
+- `tools/audit_package.py`, `tools/package_release.ps1`, `tools/package_macos.sh`: the release packages and their
+  check for game data.
 - `gbarecomp/`, `recomp-ui/` submodules: [devall96/gbarecomp](https://github.com/devall96/gbarecomp) and
   [devall96/recomp-ui](https://github.com/devall96/recomp-ui), forks of mstan's repositories.
 

@@ -1,0 +1,102 @@
+# Builds the macOS release (Hyperbolic.app, Apple Silicon, macOS 15+) on an arm64
+# runner, checks the packaged app's game kit, and can attach the zip to the
+# GitHub release.
+#
+# No ROM or BIOS is involved anywhere: the app carries no code made from any
+# game. Players' copies are recompiled and compiled into game modules on their
+# own Macs with the game kit the app packs (gbarecomp/docs/GAME_MODULES.md). Here
+# the check builds and loads a stand-in module with that kit (--kit-selftest),
+# run from the packaged app with a scratch data folder. The audit still runs
+# (allowlist, personal paths, a trusted Zig tree); only its ROM/BIOS byte check
+# needs the files, so it is skipped here (--no-rom-audit) and done by whoever
+# packages a release locally with --rom-dir and --bios.
+name: macOS app
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Attach the macOS zip to the existing GitHub release v<version>"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "games/**"
+      - "mods/**"
+      - "gbarecomp"
+      - "recomp-ui"
+      - "CMakeLists.txt"
+      - "recomplauncher.json"
+      - "art/icon/**"
+      - "docs/README-release-macos.txt"
+      - "tools/package_macos.sh"
+      - "tools/package_allowlist_macos.txt"
+      - "tools/zig_toolchain.py"
+      - "tools/make_gamekit.py"
+      - "tools/audit_package.py"
+      - ".github/workflows/macos.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  app:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Version
+        id: ver
+        run: |
+          v=$(sed -n 's/^project(Hyperbolic VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Hyperbolic $v"
+
+      - name: Tools
+        run: |
+          brew list ninja >/dev/null 2>&1 || brew install ninja
+          cmake --version | head -1
+          clang --version | head -1
+
+      - name: Zig for the game kit (cached)
+        uses: actions/cache@v4
+        with:
+          path: tools/toolchain-cache/zig-macos
+          key: zig-macos-${{ hashFiles('tools/zig_toolchain.py') }}
+
+      - name: Build and package
+        run: tools/package_macos.sh "${{ steps.ver.outputs.version }}" --no-rom-audit
+
+      - name: Check the packaged app
+        run: |
+          app="out/release/hyperbolic-${{ steps.ver.outputs.version }}-macos-arm64/Hyperbolic.app"
+          codesign --verify --strict --verbose=2 "$app"
+          data="$RUNNER_TEMP/hyperbolic-data"
+          HYPERBOLIC_HOME="$data" SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy \
+            "$app/Contents/MacOS/Hyperbolic" --kit-selftest
+          # Nothing may be written inside the signed bundle.
+          codesign --verify --strict "$app"
+          test -f "$data/.build-stamp"
+          test -f "$data/games/buu/game.toml"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hyperbolic-${{ steps.ver.outputs.version }}-macos-arm64
+          path: |
+            out/release/hyperbolic-${{ steps.ver.outputs.version }}-macos-arm64.zip
+            out/release/SHA256SUMS-macos.txt
+            out/release/BUILDINFO-macos.json
+
+      - name: Attach to release v${{ steps.ver.outputs.version }}
+        if: ${{ inputs.publish }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "v${{ steps.ver.outputs.version }}" --clobber \
+            "out/release/hyperbolic-${{ steps.ver.outputs.version }}-macos-arm64.zip" \
+            out/release/SHA256SUMS-macos.txt out/release/BUILDINFO-macos.json
