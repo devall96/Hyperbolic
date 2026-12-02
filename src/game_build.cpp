@@ -25,6 +25,9 @@
 #else
 #include <fcntl.h>
 #include <spawn.h>
+#if defined(__APPLE__)
+#include <sys/xattr.h>
+#endif
 #include <sys/wait.h>
 #include <unistd.h>
 extern char** environ;
@@ -37,6 +40,9 @@ namespace {
 #if defined(_WIN32)
 constexpr const char* kExe = ".exe";
 constexpr const char* kLib = ".dll";
+#elif defined(__APPLE__)
+constexpr const char* kExe = "";
+constexpr const char* kLib = ".dylib";
 #else
 constexpr const char* kExe = "";
 constexpr const char* kLib = ".so";
@@ -195,9 +201,30 @@ void append_file(std::ofstream& to, const fs::path& from, const std::string& tit
     to << "---- " << title << " ----\n" << read_text(from) << "\n";
 }
 
+// A game kit unpacked from a browser download keeps com.apple.quarantine on
+// every file. The player approves Hyperbolic itself once, but macOS would hold
+// each tool Hyperbolic starts until it is approved too (zig waits on a prompt
+// with no window to show it). The kit is ours and is ad-hoc signed; clearing
+// the flag leaves the signature as it was. Best effort: a read-only kit (an
+// app run from a translocated or locked location) keeps it.
+void clear_kit_quarantine(const fs::path& kit) {
+#if defined(__APPLE__)
+    std::error_code ec;
+    removexattr(kit.c_str(), "com.apple.quarantine", XATTR_NOFOLLOW);
+    for (auto it = fs::recursive_directory_iterator(kit, ec);
+         !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        removexattr(it->path().c_str(), "com.apple.quarantine", XATTR_NOFOLLOW);
+    }
+#else
+    (void)kit;
+#endif
+}
+
 // The last lines of a tool's output, for the error the player sees.
 std::string tail_lines(const fs::path& p, int count) {
     std::string text = trim(read_text(p));
+    // A tool killed before it wrote anything (e.g. by Gatekeeper) leaves an empty log.
+    if (text.empty()) return "(no output; the tool was stopped or could not start)";
     size_t pos = text.size();
     for (int i = 0; i < count && pos != std::string::npos && pos > 0; ++i)
         pos = text.rfind('\n', pos - 1);
@@ -274,6 +301,7 @@ bool build_module(const HbBuildPaths& paths, HbModule which, const std::string& 
         err = hb_text("Hyperbolic's game kit is missing; reinstall Hyperbolic.");
         return false;
     }
+    clear_kit_quarantine(kit);
     fs::create_directories(out, ec);
     fs::remove_all(work, ec);
     fs::create_directories(gen, ec);
@@ -351,6 +379,10 @@ bool build_module(const HbBuildPaths& paths, HbModule which, const std::string& 
     const std::string zig = path_string(kit / "zig" / (std::string("zig") + kExe));
 #if defined(_WIN32)
     const std::string target = "x86_64-windows-gnu";
+#elif defined(__APPLE__)
+    // Apple Silicon, macOS 14 or later. Zig carries the libSystem stub, so
+    // players need no Xcode; the linker ad-hoc signs the dylib.
+    const std::string target = "aarch64-macos.14.0";
 #else
     const std::string target = "x86_64-linux-gnu.2.27";
 #endif
@@ -413,7 +445,11 @@ bool build_module(const HbBuildPaths& paths, HbModule which, const std::string& 
     temp += ".new";
     std::vector<std::string> link = {zig, "c++", "-target", target, "-shared", "-nostdlib++",
                                      "-O2", "-fno-sanitize=all", "-o", path_string(temp)};
-#if !defined(_WIN32)
+#if defined(__APPLE__)
+    // ld64-style: every symbol must resolve inside the module or libSystem
+    // (host calls go through gbarecomp_module_host); dyld binds eagerly anyway.
+    link.push_back("-Wl,-install_name,@rpath/" + module_stem(paths, which) + kLib);
+#elif !defined(_WIN32)
     link.push_back("-Wl,-z,now");
 #endif
     for (const auto& j : jobs) link.push_back(path_string(j.object));
