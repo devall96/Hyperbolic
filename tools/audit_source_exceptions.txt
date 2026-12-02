@@ -26,3 +26,11 @@ gbarecomp/tests/cmake/runtime_monolith_guard/generated/recompiled\.cpp
 # with upstream rather than shipping.
 recomp-ui/assets/consoles/genesis/img/boxart_sonic1\.tga
 recomp-ui/test_data/msu1_demo\.ips
+
+# SDL's own sample pictures and sounds for its tests and iOS demos (libsdl.org,
+# zlib licence), in the SDL source the Linux AppImage builds SDL2 from
+# (gbarecomp/platform/android/third_party/SDL, checked out with
+# --recurse-submodules). Looked at by hand on 2026-11-28: test patterns, icons,
+# a bitmap font and drum samples, nothing from any game. Never packaged.
+gbarecomp/platform/android/third_party/SDL/test/([a-z0-9_]+/)?[A-Za-z0-9_\-]+\.(bmp|wav)
+gbarecomp/platform/android/third_party/SDL/Xcode-iOS/Demos/data/([a-z]+/)?[A-Za-z0-9_\-]+\.(bmp|wav)
