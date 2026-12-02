@@ -64,6 +64,8 @@ endif()
 # module SDK and the compiler (tools/zig_toolchain.py).
 if(WIN32)
     set(HYPERBOLIC_ZIG_PLATFORM windows)
+elseif(APPLE)
+    set(HYPERBOLIC_ZIG_PLATFORM macos)
 else()
     set(HYPERBOLIC_ZIG_PLATFORM linux)
 endif()

@@ -5,10 +5,12 @@ A Hyperbolic release holds no code made from the game. The player's ROM and
 BIOS are recompiled and compiled into game modules on their own machine
 (gbarecomp/docs/GAME_MODULES.md), with Zig's bundled clang. This script fetches the
 pinned Zig release, checks its SHA-256, and trims it to what a Windows or
-Linux x86_64 module build needs (about a quarter of its size).
+Linux x86_64 module build needs (about a quarter of its size). The macOS kit targets Apple Silicon and
+needs no Apple SDK: Zig carries the libSystem stub and the Darwin headers.
 
     python tools/zig_toolchain.py --platform windows --dest out/zig-windows
     python tools/zig_toolchain.py --platform linux --dest out/zig-linux [--archive zig.tar.xz]
+    python tools/zig_toolchain.py --platform macos --dest out/zig-macos
 
 --archive uses an already downloaded release (checked against the same hash).
 Zig is MIT-licensed; its LICENSE and the licences of the parts it carries
@@ -31,6 +33,8 @@ RELEASES = {
                 "b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e"),
     "linux": ("zig-x86_64-linux-%s.tar.xz" % VERSION,
               "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a"),
+    "macos": ("zig-aarch64-macos-%s.tar.xz" % VERSION,
+              "75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d"),
 }
 URL = "https://ziglang.org/download/%s/%s"
 
@@ -45,6 +49,7 @@ KEEP_LIBC = {
     "windows": ["mingw", "include/any-windows-any"],
     "linux": ["glibc", "include/generic-glibc", "include/any-linux-any",
               "include/x86-linux-any", "include/x86-linux-gnu"],
+    "macos": ["darwin", "include/any-darwin-any"],
 }
 
 
