@@ -11,6 +11,7 @@
 // Each game runs in its own process, and its recompiled code is a module built
 // on the player's PC from their own ROM (src/game_build.h): the three games are
 // never linked into one program, and Hyperbolic itself carries none of them.
+#include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -104,6 +105,17 @@ std::string path_string(const fs::path& p) {
     return std::string(u8.begin(), u8.end());
 }
 
+// A path the player typed, made absolute against the folder they started
+// Hyperbolic from. The AppImage's AppRun changes to Hyperbolic's data folder
+// first and passes the original folder in HYPERBOLIC_CALLER_CWD, as does a
+// Hyperbolic.app (src/macos_bundle.cpp).
+fs::path caller_absolute(const std::string& path, std::error_code& ec) {
+    fs::path p = fs::u8path(path);
+    const char* cwd = std::getenv("HYPERBOLIC_CALLER_CWD");
+    if (p.is_relative() && cwd && cwd[0]) p = fs::u8path(cwd) / p;
+    return fs::absolute(p, ec);
+}
+
 // This program's own path and folder.
 std::string self_path(const char* argv0) {
 #if defined(_WIN32)
@@ -120,16 +132,6 @@ std::string self_path(const char* argv0) {
 #endif
     std::error_code ec2;
     return path_string(fs::absolute(argv0 ? argv0 : "Hyperbolic", ec2));
-}
-
-// A relative ROM path means the folder Hyperbolic was started from. A
-// Hyperbolic.app changes to its data folder first and passes that folder in
-// HYPERBOLIC_CALLER_CWD (src/macos_bundle.cpp); elsewhere it is unset.
-fs::path caller_relative(const std::string& path) {
-    fs::path p = fs::u8path(path);
-    const char* cwd = std::getenv("HYPERBOLIC_CALLER_CWD");
-    if (cwd && cwd[0] && p.is_relative()) p = fs::path(cwd) / p;
-    return p;
 }
 
 // Starts this program again with `args` and waits for it. Returns its exit
@@ -602,7 +604,7 @@ int main(int argc, char** argv) {
     if (!game_rom.empty()) {
         // The game runs from Hyperbolic's folder: keep the ROM path good there.
         std::error_code ec;
-        const fs::path abs = fs::absolute(caller_relative(game_rom), ec);
+        const fs::path abs = caller_absolute(game_rom, ec);
         if (!ec) game_rom = path_string(abs);
     }
 
@@ -636,7 +638,7 @@ int main(int argc, char** argv) {
             std::vector<std::pair<std::string, const HbGame*>> jobs = {{game_rom, game}};
             for (const std::string& r : more) {
                 std::error_code ec;
-                const fs::path abs = fs::absolute(caller_relative(r), ec);
+                const fs::path abs = caller_absolute(r, ec);
                 const std::string path = ec ? r : path_string(abs);
                 const std::string sha = hyperbolic_file_sha1(path);
                 const HbGame* g = hb_game_for_sha1(sha);

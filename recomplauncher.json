@@ -92,7 +92,9 @@
       ],
       "saves": [
         "{install}/saves/log",
-        "{data}/saves/log"
+        "{data}/saves/log",
+        "{install}/Hyperbolic-data/saves/log",
+        "{local}/Hyperbolic/saves/log"
       ]
     },
     {
@@ -106,7 +108,9 @@
       ],
       "saves": [
         "{install}/saves/log2",
-        "{data}/saves/log2"
+        "{data}/saves/log2",
+        "{install}/Hyperbolic-data/saves/log2",
+        "{local}/Hyperbolic/saves/log2"
       ]
     },
     {
@@ -120,13 +124,16 @@
       ],
       "saves": [
         "{install}/saves/buu",
-        "{data}/saves/buu"
+        "{data}/saves/buu",
+        "{install}/Hyperbolic-data/saves/buu",
+        "{local}/Hyperbolic/saves/buu"
       ]
     }
   ],
   "start": {
     "program": [
       "Hyperbolic.exe",
+      "Hyperbolic.AppImage",
       "Hyperbolic.app",
       "Hyperbolic.app/Contents/MacOS/Hyperbolic"
     ],
@@ -138,6 +145,7 @@
   "prepare": {
     "program": [
       "Hyperbolic.exe",
+      "Hyperbolic.AppImage",
       "Hyperbolic.app",
       "Hyperbolic.app/Contents/MacOS/Hyperbolic"
     ],
@@ -151,7 +159,9 @@
   },
   "saves": [
     "{install}/saves",
-    "{data}/saves"
+    "{data}/saves",
+    "{install}/Hyperbolic-data/saves",
+    "{local}/Hyperbolic/saves"
   ],
   "config": [
     {
@@ -165,6 +175,13 @@
         {
           "path": "{data}/config.ini",
           "if": "{install}/Hyperbolic.app"
+        },
+        {
+          "path": "{install}/Hyperbolic-data/config.ini",
+          "if": "{install}/portable.txt"
+        },
+        {
+          "path": "{local}/Hyperbolic/config.ini"
         }
       ]
     },
@@ -179,6 +196,13 @@
         {
           "path": "{data}/hyperbolic.ini",
           "if": "{install}/Hyperbolic.app"
+        },
+        {
+          "path": "{install}/Hyperbolic-data/hyperbolic.ini",
+          "if": "{install}/portable.txt"
+        },
+        {
+          "path": "{local}/Hyperbolic/hyperbolic.ini"
         }
       ]
     }
@@ -192,6 +216,13 @@
       {
         "path": "{data}/saves",
         "if": "{install}/Hyperbolic.app"
+      },
+      {
+        "path": "{install}/Hyperbolic-data/saves",
+        "if": "{install}/portable.txt"
+      },
+      {
+        "path": "{local}/Hyperbolic/saves"
       }
     ],
     "logs": [
@@ -202,6 +233,13 @@
       {
         "path": "{data}/logs",
         "if": "{install}/Hyperbolic.app"
+      },
+      {
+        "path": "{install}/Hyperbolic-data/logs",
+        "if": "{install}/portable.txt"
+      },
+      {
+        "path": "{local}/Hyperbolic/logs"
       }
     ],
     "game": [
@@ -212,6 +250,13 @@
       {
         "path": "{data}",
         "if": "{install}/Hyperbolic.app"
+      },
+      {
+        "path": "{install}/Hyperbolic-data",
+        "if": "{install}/portable.txt"
+      },
+      {
+        "path": "{local}/Hyperbolic"
       }
     ]
   },
@@ -655,7 +700,7 @@
     {
       "id": "game_folder",
       "label": "Game folder",
-      "help": "Hyperbolic's folder (on a Mac, its data folder): put your Game Boy Advance BIOS in its bios folder as gba_bios.bin.",
+      "help": "Hyperbolic's folder (on Linux, ~/.local/share/Hyperbolic; on a Mac, its data folder): put your Game Boy Advance BIOS in its bios folder as gba_bios.bin.",
       "open": "game"
     }
   ],

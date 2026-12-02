@@ -7,10 +7,10 @@
 **[Website](https://devall96.github.io/Hyperbolic/)** · **[Releases](https://github.com/devall96/Hyperbolic/releases)** ·
 **[Frame times](docs/PERFORMANCE.md)**
 
-**Hyperbolic** brings *Dragon Ball Z: The Legacy of Goku*, *The Legacy of Goku II* and *Buu's Fury* to Windows and
-Apple Silicon Macs from one launcher, as **static recompilations** with enhanced audio, HQx upscaling, widescreen, save states, rewind and
-controller support. Each game's code is translated ahead of time into a native program with
-[gbarecomp](https://github.com/mstan/gbarecomp), built on your computer from **your own ROM**. Bring your own ROMs and
+**Hyperbolic** brings *Dragon Ball Z: The Legacy of Goku*, *The Legacy of Goku II* and *Buu's Fury* to Windows, Linux, the
+Steam Deck and Apple Silicon Macs from one launcher, as **static recompilations** with enhanced audio, HQx upscaling,
+widescreen, save states, rewind and controller support. Each game's code is translated ahead of time into a native
+program with [gbarecomp](https://github.com/mstan/gbarecomp), built on your computer from **your own ROM**. Bring your own ROMs and
 BIOS.
 
 | Game | Year | Game code | Status in Hyperbolic |
@@ -31,7 +31,7 @@ BIOS.
 > [!CAUTION]
 > **No game files are included, and none ever will be**: not in the code, the releases, the issues or the wiki. You
 > supply each ROM from a cartridge you own, and the BIOS from your own console. Hyperbolic's downloads hold no code or data made from any game: the code
-> is made from your ROM on your PC, the first time you start that game. Please don't post ROMs, BIOS files or
+> is made from your ROM on your computer, the first time you start that game. Please don't post ROMs, BIOS files or
 > anything taken from them here.
 
 > [!IMPORTANT]
@@ -44,32 +44,46 @@ BIOS.
 > [!WARNING]
 > **Early.** All three games start and reach play, but only each game's opening minutes have been run, mostly by
 > scripted tests on one Windows 11 PC. None has been played through on Hyperbolic. Saves, save states and
-> controllers are built in and barely tested. The Mac app has been run to each game's title screen on one
-> MacBook Air (M4); controllers haven't been tried on a Mac yet.
+> controllers are built in and barely tested. The Linux and Steam Deck AppImage is new: scripted runs of all three games
+> on one low-end Linux laptop are steady at 60 fps ([frame times](docs/PERFORMANCE.md)), but no one has played it
+> by hand or on a Steam Deck yet. The Mac app has been run to each game's title screen on one MacBook Air (M4);
+> controllers haven't been tried on a Mac yet.
 
 > [!NOTE]
 > **Not official.** Hyperbolic is a fan project. It isn't made by, affiliated with or endorsed by the games' owners
 > or publishers, by Nintendo, or by the authors of gbarecomp.
 
-## On a Mac
-
-**On a Mac** (Apple Silicon, macOS 15 or newer): download **hyperbolic-&lt;version&gt;-macos-arm64.zip**, open it and
-move `Hyperbolic.app` to Applications. Hyperbolic isn't notarized by Apple, so the first time macOS refuses to open
-it: go to *System Settings → Privacy & Security*, choose *Open Anyway* next to the message about Hyperbolic and
-confirm (once per version). Then drop your BIOS and ROMs on the window. You don't need Xcode. Your saves and settings
-live in `~/Library/Application Support/Hyperbolic`; [`docs/macos.md`](docs/macos.md) has the details, launchers and
-troubleshooting.
-
 ## With RecompLauncher or Quiver
 
-**With [RecompLauncher](https://recomplauncher.com)** (Windows and Macs): install Hyperbolic there and it shows the three games
+**With [RecompLauncher](https://recomplauncher.com)** (Windows, Linux, the Steam Deck and Macs): install Hyperbolic there and it shows the three games
 as three tiles. On each game's setup screen pick your ROM (the .gba, or a .zip with it inside); the launcher checks
 it, Hyperbolic builds that game from it (once, a minute or two), and Play starts the game straight away, with
 Hyperbolic's settings on the game's page. Put your Game Boy Advance BIOS in the `bios` folder as `gba_bios.bin`
-first (the game page's *Game folder* button opens Hyperbolic's folder; on a Mac, the data folder RecompLauncher
-gives it): all three games need it.
+first (next to `Hyperbolic.exe`, in `~/.local/share/Hyperbolic` on Linux, or in the data folder RecompLauncher gives
+it on a Mac; the game page's *Game folder* button opens it): all three games need it.
 [Quiver Launcher](https://quiverlauncher.com) lists Hyperbolic too. Scripts and shortcuts can start straight into a
-game with `Hyperbolic.exe --game <your ROM>` (on a Mac, `Hyperbolic.app/Contents/MacOS/Hyperbolic --game <your ROM>`).
+game with `Hyperbolic.exe --game <your ROM>` (or `Hyperbolic-<version>-linux-x86_64.AppImage --game <your ROM>`, or on a Mac
+`Hyperbolic.app/Contents/MacOS/Hyperbolic --game <your ROM>`).
+
+## On Linux and the Steam Deck
+
+Download **Hyperbolic-<version>-linux-x86_64.AppImage** from the [releases](https://github.com/devall96/Hyperbolic/releases),
+make it executable (`chmod +x`, or *Properties → Permissions* in your file manager) and run it. Drop your BIOS and
+your `.gba` files on the window, as on Windows. It needs a 64-bit distro with glibc 2.28 or newer (Ubuntu 20.04,
+Debian 10, Fedora 29, any SteamOS 3 and later) and OpenGL. Hyperbolic runs from `~/.local/share/Hyperbolic`
+(or `$HYPERBOLIC_HOME`), where your saves, settings and the games built from your ROMs live; an empty
+`portable.txt` next to the AppImage keeps everything in a `Hyperbolic-data` folder beside it instead. On a Steam
+Deck, add the AppImage to Steam (*Add a Non-Steam Game*) to play it in Game Mode.
+
+## On a Mac
+
+On a Mac (Apple Silicon, macOS 15 or newer): download **hyperbolic-&lt;version&gt;-macos-arm64.zip** from the
+[releases](https://github.com/devall96/Hyperbolic/releases), open it and move `Hyperbolic.app` to Applications.
+Hyperbolic isn't notarized by Apple, so the first time macOS refuses to open it: go to *System Settings → Privacy &
+Security*, choose *Open Anyway* next to the message about Hyperbolic and confirm (once per version). Then drop your
+BIOS and ROMs on the window. You don't need Xcode. Your saves and settings live in
+`~/Library/Application Support/Hyperbolic`; [`docs/macos.md`](docs/macos.md) has the details, launchers and
+troubleshooting.
 
 ## How it works
 
@@ -79,13 +93,13 @@ game with `Hyperbolic.exe --game <your ROM>` (on a Mac, `Hyperbolic.app/Contents
 - **Your files are identified by their SHA-1.** Drop a `.gba` file or the BIOS on the picker, or put ROMs in the
   `roms` folder; Hyperbolic works out which game each one is. Only the USA releases listed below are supported.
 - **The game is built on your computer.** The first time you start a game, Hyperbolic recompiles your ROM and compiles the
-  result into a module (`native\<game>-cart.dll`, `.dylib` on a Mac) with the game kit that comes with it (the recompiler and the
+  result into a module (`native\<game>-cart.dll`, `.so` on Linux, `.dylib` on a Mac) with the game kit that comes with it (the recompiler and the
   [Zig](https://ziglang.org) C++ compiler). This takes a few minutes, once per game. It is built again only when an
   update changes the recompiler or the game's function map.
 - **The three games are never linked into one program.** Each is its own module, loaded by its own process.
 - **Your Game Boy Advance BIOS is required, once.** All three games run on the real BIOS, from a dump of your own
   console (`gba_bios.bin`). Drop it on the picker, or put it in the `bios` folder; Hyperbolic recompiles it once
-  into `native\gba-bios.dll`, which the three games share. Without it no game starts.
+  into `native\gba-bios.dll` (`.so` on Linux, `.dylib` on a Mac), which the three games share. Without it no game starts.
 
 | ROM | SHA-1 |
 | --- | --- |
@@ -107,7 +121,7 @@ game with `Hyperbolic.exe --game <your ROM>` (on a Mac, `Hyperbolic.app/Contents
 - **Cheats** on each game's CHEATS page, from mstan's ports plus new cheats for the first two games. All off by
   default, and they change your save permanently (see the warning on that page).
 - **Each game in its own colours** in the picker, the settings page and the in-game menu. The picture on each card
-  is made from your ROM on your PC.
+  is made from your ROM on your computer.
 - **Frame times measured, not guessed:** every presented frame of each game's opening route is timed, and changes
   that make the lows or hitches worse fail. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
@@ -115,7 +129,8 @@ game with `Hyperbolic.exe --game <your ROM>` (on a Mac, `Hyperbolic.app/Contents
 
 - Nothing is sent anywhere: no accounts, no telemetry, no update checks.
 - Saves are in `saves\<game>`, settings in `config.ini` and `keybinds.ini`, the game built from your ROM in
-  `native`. All of it stays next to `Hyperbolic.exe` (on a Mac, in `~/Library/Application Support/Hyperbolic`).
+  `native`. All of it stays next to `Hyperbolic.exe` (on Linux, in `~/.local/share/Hyperbolic`; on a Mac, in
+  `~/Library/Application Support/Hyperbolic`).
 
 ## Building it
 
@@ -138,10 +153,30 @@ ROMs, `--play buu` (or `log`, `log2`) starts one game, and `--game <rom>` starts
 belongs to. `python tools\smoke_run.py --rom <rom>` runs a game with scripted button presses and saves a contact
 sheet of what it showed.
 
-On a Mac, see [`docs/macos.md`](docs/macos.md). Releases: `tools\package_release.ps1` makes the Windows zip,
-`tools/package_macos.sh <version>` the Mac zip (also built by [`.github/workflows/macos.yml`](.github/workflows/macos.yml)).
-Both go through `tools/audit_package.py`, which refuses ROMs, BIOS files, saves, settings, images made from a ROM,
-code recompiled from a ROM or the BIOS, and personal paths.
+On Linux (`build-essential cmake ninja-build python3 libsdl2-dev libgl-dev zlib1g-dev`, or your distro's
+equivalents):
+
+```bash
+git clone --recurse-submodules <this repository>
+cd Hyperbolic
+python3 tools/zig_toolchain.py --platform linux --dest tools/toolchain-cache/zig-linux
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+build/Hyperbolic
+```
+
+The Linux release is `tools/release_appimage.sh x.y.z`: it builds in an AlmaLinux 8 container with podman
+(glibc 2.28, so the AppImage runs on old systems and every Steam Deck) and packs it with
+[appimagetool](https://github.com/AppImage/appimagetool) from `tools/appimagetool-x86_64.AppImage`.
+`tools/test_appimage_distros.sh <AppImage>` checks it in Ubuntu 20.04/22.04, Debian 11, AlmaLinux 8, Fedora
+36/latest and Arch containers: with your ROMs and BIOS it builds the three games with the AppImage's own game kit
+and runs each one headless; without them it checks the game kit with `--kit-selftest`; either way it opens the
+picker on a virtual 1280x800 display. GitHub Actions does the same without ROMs (`.github/workflows/linux.yml`).
+
+On a Mac, see [`docs/macos.md`](docs/macos.md). The Mac release is `tools/package_macos.sh x.y.z` (also built by
+[`.github/workflows/macos.yml`](.github/workflows/macos.yml)). Every package goes through `tools/audit_package.py`,
+which refuses ROMs, BIOS files, saves, settings, images made from a ROM, code recompiled from a ROM or the BIOS, and
+personal paths.
 
 ## Layout
 
@@ -150,8 +185,9 @@ code recompiled from a ROM or the BIOS, and personal paths.
 - `src/games/webfoot_audio.cpp` the enhanced-audio mixer.
 - `mods/preloaded/` cheats and view features (all off by default), from mstan's ports and Hyperbolic's own.
 - `docs/` the website (`index.html`, own art only), release notes and the frame-time report.
-- `tools/audit_package.py`, `tools/package_release.ps1`, `tools/package_macos.sh`: the release packages and their
-  check for game data.
+- `tools/audit_package.py`, `tools/package_release.ps1`, `tools/package_appimage.sh`, `tools/package_macos.sh`: the
+  Windows, Linux and Mac release packages and their check for game data (`tools/package_allowlist*.txt`).
+- `packaging/linux/`: the AppImage's start script and desktop entry.
 - `gbarecomp/`, `recomp-ui/` submodules: [devall96/gbarecomp](https://github.com/devall96/gbarecomp) and
   [devall96/recomp-ui](https://github.com/devall96/recomp-ui), forks of mstan's repositories.
 

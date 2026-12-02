@@ -38,6 +38,9 @@ assets/img/backdrop*
 build/
 build-*/
 out/
+# The downloaded AppImage packer and built AppImages
+tools/appimagetool*
+*.AppImage
 tools/toolchain-cache/
 tools/gbarecomp-cli/
 
