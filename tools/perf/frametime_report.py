@@ -1,8 +1,9 @@
 """Frame-time report for Hyperbolic runs (GBARECOMP_FRAME_PHASE CSV).
 
 Each CSV row is one presented frame. Its wall time is the sum of the phase
-columns (guest + render + present + audio + pump + pacer); guest already
-includes compile_us. That sum is the present-to-present interval.
+columns (guest + render + present + audio + pump + pacer, plus devices,
+scanline and diag in the newer engine's CSV, which splits them out of guest);
+guest already includes compile_us. That sum is the present-to-present interval.
 
 Reports average fps, 1% and 0.1% lows (mean of the slowest 1% / 0.1% frames,
 as fps), frame-time p50/p99/p99.9/max, hitches (frames over 25/33/50/100 ms),
@@ -22,6 +23,9 @@ import math
 import sys
 
 PHASES = ["guest_us", "render_us", "present_us", "audio_us", "pump_us", "pacer_us"]
+# Since the December 2026 engine merge the CSV also has these; they were part
+# of guest_us before. Counted when present, so old and new CSVs compare.
+SPLIT_PHASES = ["devices_us", "scanline_us", "diag_us"]
 TARGET_MS = 1000.0 / 59.7275  # GBA refresh, 16.743 ms
 HITCH_MS = (25, 33, 50, 100)
 STUTTER_MS = 4.0
@@ -32,7 +36,7 @@ def load(path):
     with open(path, newline="") as fh:
         for r in csv.DictReader(fh):
             row = {k: int(v) for k, v in r.items()}
-            row["ms"] = sum(row[p] for p in PHASES) / 1000.0
+            row["ms"] = sum(row[p] for p in PHASES + SPLIT_PHASES if p in row) / 1000.0
             rows.append(row)
     if rows and rows[0]["guest_us"] == 0:  # first row has no previous present
         rows = rows[1:]
@@ -78,7 +82,7 @@ def stats(rows, segs, top=10):
     hitches = []
     for r in rows:
         if r["ms"] > HITCH_MS[0]:
-            phase = max(PHASES + ["compile_us"], key=lambda p: r[p])
+            phase = max(PHASES + [p for p in SPLIT_PHASES if p in r] + ["compile_us"], key=lambda p: r[p])
             hitches.append({
                 "frame": r["frame"], "ms": round(r["ms"], 2), "segment": segment_of(r["frame"], segs),
                 "dominant_phase": phase.replace("_us", ""), "dominant_ms": round(r[phase] / 1000.0, 2),
