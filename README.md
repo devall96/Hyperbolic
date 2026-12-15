@@ -208,3 +208,7 @@ Nintendo. Hyperbolic is not affiliated with any of them.
 Hyperbolic's own code is [MIT](LICENSE). It is built on gbarecomp, and includes files from mstan's ports, which are
 under the [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0), so
 **Hyperbolic as a whole is for non-commercial use only.**
+
+---
+
+<p align="center"><a href="https://ko-fi.com/devall96"><img src="https://img.shields.io/badge/Support_me_on-Ko--fi-FF5E5B?logo=ko-fi\&logoColor=white\&style=for-the-badge" alt="Support me on Ko-fi"></a></p>
