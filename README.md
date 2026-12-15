@@ -211,4 +211,4 @@ under the [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/lic
 
 ---
 
-<p align="center"><a href="https://ko-fi.com/devall96"><img src="https://img.shields.io/badge/Support_me_on-Ko--fi-FF5E5B?logo=ko-fi\&logoColor=white\&style=for-the-badge" alt="Support me on Ko-fi"></a></p>
+<p align="center"><a href="https://ko-fi.com/devall96"><img src="https://img.shields.io/badge/Support_me_on-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white&style=for-the-badge" alt="Support me on Ko-fi"></a></p>
