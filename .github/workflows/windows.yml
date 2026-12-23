@@ -1,0 +1,140 @@
+# Builds the Windows release (Hyperbolic-<version>-windows-x64.zip) with MSYS2
+# MINGW64, runs the game build test, checks the packaged program's game kit, and
+# can attach the zip to the GitHub release.
+#
+# No ROM or BIOS is involved anywhere: the zip carries no code made from any
+# game. Players' copies are recompiled and compiled into game modules on their
+# own PCs with the game kit the zip packs (gbarecomp/docs/GAME_MODULES.md). Here
+# the check unpacks the zip and builds and loads a stand-in module with that kit
+# (--kit-selftest). The audit still runs (allowlist, personal paths, a trusted
+# Zig tree); only its ROM/BIOS byte check needs the files, so it is skipped here
+# (-NoRomAudit) and done by whoever releases the zip, on their own machine, with
+# tools/audit_package.py --rom and --bios.
+name: Windows zip
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Attach the Windows zip to the existing GitHub release v<version>"
+        type: boolean
+        default: false
+  push:
+    # fix/**: a fix release is built and tested on its branch before it is on main.
+    branches: [main, "fix/**"]
+    paths:
+      - "src/**"
+      - "games/**"
+      - "mods/**"
+      - "tests/**"
+      - "gbarecomp"
+      - "recomp-ui"
+      - "CMakeLists.txt"
+      - "recomplauncher.json"
+      - "art/icon/**"
+      - "art/pad/**"
+      - "docs/README-release.txt"
+      - "tools/package_release.ps1"
+      - "tools/package_allowlist.txt"
+      - "tools/zig_toolchain.py"
+      - "tools/make_gamekit.py"
+      - "tools/audit_package.py"
+      - ".github/workflows/windows.yml"
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    # Windows PowerShell 5.1, which package_release.ps1 is written for.
+    shell: powershell
+
+jobs:
+  zip:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      # The audit runs python -P, which needs 3.11 or newer.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Version
+        id: ver
+        shell: bash
+        run: |
+          v=$(sed -n 's/^project(Hyperbolic VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Hyperbolic $v"
+
+      - name: Tools (the runner's own MSYS2, where package_release.ps1 looks for the licences)
+        run: |
+          C:\msys64\usr\bin\bash.exe -lc "pacman -Sy --needed --noconfirm mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-SDL2"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          C:\msys64\usr\bin\bash.exe -lc "pacman -Q | grep -E 'x86_64-(gcc|gcc-libs|cmake|ninja|SDL2|libwinpthread)[ -]'"
+
+      - name: Zig for the game kit (cached)
+        id: zig
+        uses: actions/cache@v4
+        with:
+          path: tools/toolchain-cache/zig-windows
+          key: zig-windows-${{ hashFiles('tools/zig_toolchain.py') }}
+
+      - name: Fetch Zig
+        if: ${{ steps.zig.outputs.cache-hit != 'true' }}
+        run: python tools\zig_toolchain.py --platform windows --dest tools\toolchain-cache\zig-windows
+
+      - name: Build
+        run: |
+          $env:PATH = "C:\msys64\mingw64\bin;$env:PATH"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHYPERBOLIC_BUILD_TESTS=ON
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build
+          exit $LASTEXITCODE
+
+      - name: Game build test
+        run: |
+          $env:PATH = "C:\msys64\mingw64\bin;$env:PATH"
+          ctest --test-dir build -R game_build --output-on-failure --no-tests=error
+          exit $LASTEXITCODE
+
+      - name: Package
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\package_release.ps1 -Version "${{ steps.ver.outputs.version }}" -NoRomAudit
+
+      - name: Check the packaged program
+        run: |
+          # From the zip, in a folder with a space, without MSYS2 on the PATH: only the DLLs it ships.
+          $dir = Join-Path $env:RUNNER_TEMP 'hyperbolic check'
+          Expand-Archive "out\release\Hyperbolic-${{ steps.ver.outputs.version }}-windows-x64.zip" $dir
+          $exe = Join-Path $dir "Hyperbolic-${{ steps.ver.outputs.version }}-windows-x64\Hyperbolic.exe"
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:SDL_AUDIODRIVER = 'dummy'
+          $env:SDL_VIDEODRIVER = 'dummy'
+          foreach ($check in '--list-games', '--kit-selftest') {
+              $p = Start-Process $exe $check -Wait -PassThru -NoNewWindow `
+                  -RedirectStandardOutput "$dir\out.txt" -RedirectStandardError "$dir\err.txt"
+              Get-Content "$dir\out.txt", "$dir\err.txt"
+              if ($p.ExitCode -ne 0) { throw "$check failed with exit code $($p.ExitCode)" }
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hyperbolic-${{ steps.ver.outputs.version }}-windows-x64
+          path: |
+            out/release/Hyperbolic-${{ steps.ver.outputs.version }}-windows-x64.zip
+            out/release/SHA256SUMS.txt
+            out/release/BUILDINFO.json
+
+      - name: Attach to release v${{ steps.ver.outputs.version }}
+        if: ${{ inputs.publish }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "v${{ steps.ver.outputs.version }}" --clobber `
+            "out/release/Hyperbolic-${{ steps.ver.outputs.version }}-windows-x64.zip" `
+            out/release/SHA256SUMS.txt out/release/BUILDINFO.json
+          exit $LASTEXITCODE
