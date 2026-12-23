@@ -267,7 +267,8 @@
     "24": "Hyperbolic needs your own Game Boy Advance BIOS, the same for all three games. Open the game folder (the Game folder button), put it in the bios folder as gba_bios.bin, then press Play again.",
     "25": "Hyperbolic couldn't build the game from your ROM. Open the game folder (the Game folder button) and send native/build.log with a bug report.",
     "26": "Part of Hyperbolic is missing (the gamekit folder). Reinstall Hyperbolic.",
-    "27": "Hyperbolic was closed while it was building the game. Press Play to finish it."
+    "27": "Hyperbolic was closed while it was building the game. Press Play to finish it.",
+    "28": "Windows or security software stopped Hyperbolic's compiler, so the game couldn't be built. Open the game folder (the Game folder button), look for zig.exe in your security software's history and allow the gamekit folder, then press Play again. If it still fails, send native/build.log with a bug report."
   },
   "settings": [
     {

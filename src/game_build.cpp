@@ -2,8 +2,10 @@
 #include "game_build.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cerrno>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -130,9 +132,21 @@ std::wstring quote_arg(const std::wstring& a) {
 }
 #endif
 
-// Runs argv[0] with the arguments, its output going to `log_path`. Returns its
-// exit code, or -1 when it could not start.
-int run_tool(const std::vector<std::string>& argv, const fs::path& log_path) {
+struct ToolRun {
+    int code = -1;           // the tool's exit code; -1 when it did not start or was killed
+    long os_error = 0;       // why it could not start: GetLastError() or errno
+    const char* step = "";   // the system call that failed
+};
+
+ToolRun not_started(long os_error, const char* step) {
+    ToolRun r;
+    r.os_error = os_error ? os_error : -1;
+    r.step = step;
+    return r;
+}
+
+// Runs argv[0] with the arguments, its output going to `log_path`.
+ToolRun run_tool(const std::vector<std::string>& argv, const fs::path& log_path) {
 #if defined(_WIN32)
     std::wstring cmd;
     for (const auto& a : argv) {
@@ -142,7 +156,8 @@ int run_tool(const std::vector<std::string>& argv, const fs::path& log_path) {
     SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
     HANDLE log = CreateFileW(log_path.wstring().c_str(), GENERIC_WRITE, FILE_SHARE_READ, &sa,
                              CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (log == INVALID_HANDLE_VALUE) return -1;
+    if (log == INVALID_HANDLE_VALUE)
+        return not_started(static_cast<long>(GetLastError()), "CreateFile");
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     si.dwFlags = STARTF_USESTDHANDLES;
@@ -155,14 +170,17 @@ int run_tool(const std::vector<std::string>& argv, const fs::path& log_path) {
     const BOOL ok = CreateProcessW(nullptr, buf.data(), nullptr, nullptr, TRUE,
                                    CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr,
                                    nullptr, &si, &pi);
+    const DWORD start_error = ok ? 0 : GetLastError();
     CloseHandle(log);
-    if (!ok) return -1;
+    if (!ok) return not_started(static_cast<long>(start_error), "CreateProcess");
     WaitForSingleObject(pi.hProcess, INFINITE);
     DWORD code = 1;
     GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
-    return static_cast<int>(code);
+    ToolRun r;
+    r.code = static_cast<int>(code);
+    return r;
 #else
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);
@@ -174,12 +192,14 @@ int run_tool(const std::vector<std::string>& argv, const fs::path& log_path) {
     pid_t pid = 0;
     const int rc = posix_spawn(&pid, args[0], &fa, nullptr, args.data(), environ);
     posix_spawn_file_actions_destroy(&fa);
-    if (rc != 0) return -1;
+    if (rc != 0) return not_started(rc, "posix_spawn");
     int status = 0;
     while (waitpid(pid, &status, 0) < 0) {
-        if (errno != EINTR) return -1;
+        if (errno != EINTR) return not_started(errno, "waitpid");
     }
-    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    ToolRun r;
+    r.code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    return r;
 #endif
 }
 
@@ -231,6 +251,124 @@ std::string tail_lines(const fs::path& p, int count) {
     return pos == std::string::npos ? text : text.substr(pos + 1);
 }
 
+// ---- when the system refuses to start the compiler --------------------------
+//
+// `zig c++` starts zig.exe a second time as clang, and once more as the linker.
+// Security software can refuse any of those starts, for a moment (while it
+// scans) or for good. Zig then fails with "failed to spawn: AccessDenied",
+// which on Windows is CreateProcess error 5. That is no fault in the code being
+// compiled, so it is tried again, more gently; a compile error never is.
+
+struct Refusal {
+    bool refused = false;     // the system, not the compiler, stopped this: worth another try
+    bool access = false;      // access was denied: security software, or permissions
+    bool start = true;        // a program could not start (false: a file could not be opened)
+    std::string detail;       // for build.log and the error text
+};
+
+bool is_access_error(long e) {
+#if defined(_WIN32)
+    // ACCESS_DENIED, VIRUS_INFECTED, ACCESS_DISABLED_BY_POLICY (AppLocker and
+    // the like), SYSTEM_INTEGRITY_POLICY_VIOLATION (Smart App Control).
+    return e == 5 || e == 225 || e == 1260 || e == 4551;
+#else
+    return e == EACCES || e == EPERM;
+#endif
+}
+
+Refusal find_refusal(const ToolRun& run, const fs::path& log) {
+    Refusal r;
+    if (run.os_error) {
+        r.refused = true;
+        r.access = is_access_error(run.os_error);
+        r.start = std::strcmp(run.step, "CreateFile") != 0;
+        r.detail = std::string(run.step) + " error " + std::to_string(run.os_error);
+        return r;
+    }
+    if (run.code == 0) return r;
+#if defined(_WIN32)
+    if (static_cast<unsigned>(run.code) == 0xC0000022u) {  // STATUS_ACCESS_DENIED while starting
+        r.refused = r.access = true;
+        r.detail = "exit code 0xC0000022";
+        return r;
+    }
+#endif
+    // Zig's own errors, by the names it prints (Zig 0.17.1: src/Compilation.zig,
+    // lib/std/Io/Threaded.zig windowsCreateProcess).
+    const std::string text = read_text(log);
+    static const std::string kSpawn = "failed to spawn: ";
+    const size_t at = text.find(kSpawn);
+    if (at != std::string::npos) {
+        const size_t from = at + kSpawn.size();
+        size_t to = from;
+        while (to < text.size() && std::isalnum(static_cast<unsigned char>(text[to]))) ++to;
+        const std::string name = text.substr(from, to - from);
+        r.refused = true;
+        r.access = name == "AccessDenied" || name == "PermissionDenied";
+        r.detail = "zig failed to spawn: " + name;
+#if defined(_WIN32)
+        if (name == "AccessDenied") r.detail += " (Windows error 5)";
+        else if (name == "FileBusy") r.detail += " (Windows error 32)";
+#endif
+        return r;
+    }
+    if (text.find(": AccessDenied") != std::string::npos) {
+        r.refused = r.access = true;
+        r.start = false;
+        r.detail = "zig could not open a file: AccessDenied";
+    }
+    return r;
+}
+
+// How often and how gently to try again, for one module build. The waits grow
+// (1, 2, 4, 8 seconds) while nothing gets through and start over once something
+// does. Five refusals in a row, or a minute of waiting in all, end the build.
+class Retry {
+public:
+    // How many compilers to run at once: all, then a quarter, then one by one.
+    unsigned parallel(unsigned cores) const {
+        return refusals_ == 0 ? cores : refusals_ == 1 ? std::max(1u, cores / 4) : 1u;
+    }
+    void progressed() { in_a_row_ = 0; }
+    // Waits and returns true, or returns false when it is time to give up.
+    bool again(std::ofstream& log, const std::string& what, const Refusal& why) {
+        ++refusals_;
+        ++in_a_row_;
+        log << "refused: " << what << ": " << why.detail << " (refusal " << refusals_ << ", "
+            << in_a_row_ << " in a row)\n";
+        const int wait = 1 << (in_a_row_ - 1);
+        if (in_a_row_ >= kMaxInARow || waited_ + wait > kMaxWaitSeconds) {
+            log << "giving up after waiting " << waited_ << " s in all" << std::endl;
+            return false;
+        }
+        log << "trying again in " << wait << " s" << std::endl;
+        std::this_thread::sleep_for(std::chrono::seconds(wait));
+        waited_ += wait;
+        return true;
+    }
+
+private:
+    static constexpr int kMaxInARow = 5;
+    static constexpr int kMaxWaitSeconds = 60;
+    int refusals_ = 0;
+    int in_a_row_ = 0;
+    int waited_ = 0;
+};
+
+// What the player reads when the compiler stays blocked. Launchers may cut a
+// long message, so what happened and the folder come first.
+std::string blocked_text(const std::string& folder) {
+#if defined(_WIN32)
+    const char* what = hb_text("Windows or security software stopped Hyperbolic's compiler (zig.exe). "
+                               "Look for it in your security software's history and allow this folder:");
+#else
+    const char* what = hb_text("Your system or security software stopped Hyperbolic's compiler (zig). "
+                               "Check that programs may run from this folder:");
+#endif
+    return std::string(what) + " " + folder + "\n" +
+           hb_text("Then build the game again. If it still fails, send native/build.log with a bug report.");
+}
+
 }  // namespace
 
 HbBuildPaths hb_build_paths(const std::string& exe_dir, const std::string& game_id) {
@@ -280,7 +418,7 @@ extern "C" const unsigned kDispatchTableLen = 1;
 
 bool build_module(const HbBuildPaths& paths, HbModule which, const std::string& source_path,
                   const std::string& sha1, const HbProgress& progress, std::string* error,
-                  bool selftest) {
+                  bool selftest, bool* blocked) {
     std::string scratch;
     std::string& err = error ? *error : scratch;
     auto report = [&](float f, const char* english) {
@@ -319,6 +457,19 @@ bool build_module(const HbBuildPaths& paths, HbModule which, const std::string& 
 
     // 1. Recompile the ROM or BIOS into C++.
     const unsigned cores = std::max(1u, std::thread::hardware_concurrency());
+    Retry retry;
+    // Ends a build the system would not let run.
+    auto refused = [&](const char* english, const std::string& what, const Refusal& why) {
+        // (A kit that went missing part-way was quarantined.)
+        if (why.access || !hb_build_kit_present(paths)) {
+            if (blocked) *blocked = true;
+            err = blocked_text(why.start ? paths.kit_dir : paths.out_dir);
+        } else {
+            err = std::string(hb_text(english)) + ": " + what + ": " + why.detail;
+        }
+        fs::remove_all(work, ec);
+        return false;
+    };
     if (selftest) {
         std::ofstream(gen / "selftest.cpp", std::ios::binary) << kSelfTestSource;
     } else {
@@ -337,7 +488,17 @@ bool build_module(const HbBuildPaths& paths, HbModule which, const std::string& 
     }
     recompile.insert(recompile.end(), {"--out", path_string(gen)});
     const fs::path recompile_log = work / "recompile.log";
-    const int rc = run_tool(recompile, recompile_log);
+    int rc = 0;
+    for (;;) {
+        const ToolRun run = run_tool(recompile, recompile_log);
+        rc = run.code;
+        // Its output can't be trusted to name a refusal the way zig's does.
+        if (!run.os_error) break;
+        const Refusal why = find_refusal(run, recompile_log);
+        if (!retry.again(log, "gba_recompile", why))
+            return refused("Recompiling failed", "gba_recompile", why);
+    }
+    retry.progressed();
     append_file(log, recompile_log, "gba_recompile");
     if (rc != 0) {
         err = std::string(hb_text("Recompiling failed")) + " (" + std::to_string(rc) + "): " +
@@ -397,47 +558,80 @@ bool build_module(const HbBuildPaths& paths, HbModule which, const std::string& 
     if (!cart) common.push_back("-D_start=gbarecomp_bios_reset_start");
 
     report(0.1f, cart ? "Compiling the game" : "Compiling the BIOS");
-    std::atomic<size_t> next{0};
     std::atomic<uintmax_t> done_bytes{0};
-    std::atomic<bool> failed{false};
     std::mutex mutex;
-    std::string first_error;
-    auto worker = [&]() {
-        for (;;) {
-            const size_t i = next.fetch_add(1);
-            if (i >= jobs.size() || failed) return;
-            const Job& j = jobs[i];
-            std::vector<std::string> argv = common;
-            // Same optimisation as Hyperbolic's own build of this code.
-            const bool code = j.source.stem().string().rfind("recompiled", 0) == 0 ||
-                              j.source.stem().string().rfind("bios_recompiled", 0) == 0;
-            argv.push_back(code ? "-O1" : "-O2");
-            argv.insert(argv.end(), j.extra.begin(), j.extra.end());
-            argv.insert(argv.end(), {"-c", path_string(j.source), "-o", path_string(j.object)});
-            const fs::path jlog = work / (j.source.stem().string() + ".log");
-            const int code_rc = run_tool(argv, jlog);
-            std::lock_guard<std::mutex> lock(mutex);
-            append_file(log, jlog, j.source.filename().string());
-            if (code_rc != 0) {
-                if (!failed) first_error = j.source.filename().string() + ": " + tail_lines(jlog, 3);
-                failed = true;
-                return;
+    std::vector<size_t> pending(jobs.size());
+    for (size_t i = 0; i < pending.size(); ++i) pending[i] = i;
+    // One round, unless the system refuses to start a compiler: then the round
+    // stops handing out work, and what is left runs in a gentler one.
+    for (int round = 1; !pending.empty(); ++round) {
+        std::atomic<size_t> next{0};
+        std::atomic<bool> failed{false};
+        std::atomic<bool> stopped{false};
+        bool any_done = false;
+        std::string first_error;
+        std::vector<size_t> left;
+        Refusal why;
+        std::string why_source;
+        auto worker = [&]() {
+            for (;;) {
+                if (failed || stopped) return;
+                const size_t at = next.fetch_add(1);
+                if (at >= pending.size()) return;
+                const Job& j = jobs[pending[at]];
+                std::vector<std::string> argv = common;
+                // Same optimisation as Hyperbolic's own build of this code.
+                const bool code = j.source.stem().string().rfind("recompiled", 0) == 0 ||
+                                  j.source.stem().string().rfind("bios_recompiled", 0) == 0;
+                argv.push_back(code ? "-O1" : "-O2");
+                argv.insert(argv.end(), j.extra.begin(), j.extra.end());
+                argv.insert(argv.end(), {"-c", path_string(j.source), "-o", path_string(j.object)});
+                // A log of its own per round: on Windows a compiler still running
+                // can hold the last one open.
+                const fs::path jlog = work / (j.source.stem().string() + "." + std::to_string(round) + ".log");
+                const ToolRun run = run_tool(argv, jlog);
+                const Refusal refusal = find_refusal(run, jlog);
+                std::lock_guard<std::mutex> lock(mutex);
+                append_file(log, jlog, j.source.filename().string());
+                if (refusal.refused) {
+                    left.push_back(pending[at]);
+                    if (!stopped) {
+                        why = refusal;
+                        why_source = j.source.filename().string();
+                    }
+                    stopped = true;
+                    return;
+                }
+                if (run.code != 0) {
+                    if (!failed) first_error = j.source.filename().string() + ": " + tail_lines(jlog, 3);
+                    failed = true;
+                    return;
+                }
+                any_done = true;
+                done_bytes += j.size;
+                if (progress)
+                    progress(0.1f + 0.8f * static_cast<float>(done_bytes) / static_cast<float>(total),
+                             hb_text(cart ? "Compiling the game" : "Compiling the BIOS"));
             }
-            done_bytes += j.size;
-            if (progress)
-                progress(0.1f + 0.8f * static_cast<float>(done_bytes) / static_cast<float>(total),
-                         hb_text(cart ? "Compiling the game" : "Compiling the BIOS"));
+        };
+        const unsigned parallel =
+            std::min<unsigned>(retry.parallel(cores), static_cast<unsigned>(pending.size()));
+        log << "compiling " << pending.size() << " sources, " << parallel << " at once" << std::endl;
+        std::vector<std::thread> threads;
+        for (unsigned t = 0; t < parallel; ++t) threads.emplace_back(worker);
+        for (auto& t : threads) t.join();
+        if (failed) {
+            err = std::string(hb_text("Compiling failed")) + ": " + first_error;
+            fs::remove_all(work, ec);
+            return false;
         }
-    };
-    std::vector<std::thread> threads;
-    const unsigned parallel = std::min<unsigned>(cores, static_cast<unsigned>(jobs.size()));
-    for (unsigned t = 0; t < parallel; ++t) threads.emplace_back(worker);
-    for (auto& t : threads) t.join();
-    if (failed) {
-        err = std::string(hb_text("Compiling failed")) + ": " + first_error;
-        fs::remove_all(work, ec);
-        return false;
+        if (any_done) retry.progressed();
+        for (size_t at = next; at < pending.size(); ++at) left.push_back(pending[at]);
+        pending = left;
+        if (!pending.empty() && !retry.again(log, why_source, why))
+            return refused("Compiling failed", why_source, why);
     }
+    retry.progressed();
 
     // 3. Link the module, then swap it in.
     report(0.92f, "Linking");
@@ -454,8 +648,16 @@ bool build_module(const HbBuildPaths& paths, HbModule which, const std::string& 
 #endif
     for (const auto& j : jobs) link.push_back(path_string(j.object));
     const fs::path link_log = work / "link.log";
-    const int link_rc = run_tool(link, link_log);
-    append_file(log, link_log, "link");
+    int link_rc = 0;
+    for (;;) {
+        // Zig keeps what it finished in its cache, so each try has less to do.
+        const ToolRun run = run_tool(link, link_log);
+        link_rc = run.code;
+        append_file(log, link_log, "link");
+        const Refusal why = find_refusal(run, link_log);
+        if (!why.refused) break;
+        if (!retry.again(log, "link", why)) return refused("Linking failed", "link", why);
+    }
     if (link_rc != 0 || !fs::exists(temp, ec)) {
         err = std::string(hb_text("Linking failed")) + ": " + tail_lines(link_log, 3);
         fs::remove_all(work, ec);
@@ -488,8 +690,9 @@ bool build_module(const HbBuildPaths& paths, HbModule which, const std::string& 
 }  // namespace
 
 bool hb_build_module(const HbBuildPaths& paths, HbModule which, const std::string& source_path,
-                     const std::string& sha1, const HbProgress& progress, std::string* error) {
-    return build_module(paths, which, source_path, sha1, progress, error, false);
+                     const std::string& sha1, const HbProgress& progress, std::string* error,
+                     bool* blocked) {
+    return build_module(paths, which, source_path, sha1, progress, error, false, blocked);
 }
 
 std::string hb_kit_selftest(const HbBuildPaths& paths, std::string* error) {
@@ -498,7 +701,7 @@ std::string hb_kit_selftest(const HbBuildPaths& paths, std::string* error) {
     p.out_dir = path_string(fs::u8path(paths.out_dir) / "selftest");
     std::error_code ec;
     fs::remove_all(fs::u8path(p.out_dir), ec);
-    if (!build_module(p, HbModule::Cart, std::string(), "selftest", nullptr, error, true))
+    if (!build_module(p, HbModule::Cart, std::string(), "selftest", nullptr, error, true, nullptr))
         return {};
     return hb_module_path(p, HbModule::Cart);
 }

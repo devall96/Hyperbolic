@@ -39,8 +39,13 @@ using HbProgress = std::function<void(float fraction, const std::string& text)>;
 // `sha1`) and compiles it into the module. Returns true when the module is in
 // place; otherwise false with `error` set. A log of the run is left in
 // <out_dir>/build.log. Safe to run from a worker thread.
+//
+// When the system refuses to start the compiler (security software does), the
+// refused parts are tried again a few times, at last one by one. `blocked`, when
+// given, is set to true if access was still denied after that.
 bool hb_build_module(const HbBuildPaths& paths, HbModule which, const std::string& source_path,
-                     const std::string& sha1, const HbProgress& progress, std::string* error);
+                     const std::string& sha1, const HbProgress& progress, std::string* error,
+                     bool* blocked = nullptr);
 
 // Checks the game kit works on this machine without a ROM: compiles a stand-in
 // module (one function, SHA-1 "selftest") into <out_dir>/selftest and returns

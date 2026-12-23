@@ -153,7 +153,8 @@ build\Hyperbolic.exe
 game kit needs. `Hyperbolic.exe --kit-selftest` checks the kit without a ROM, `--list-games` prints the supported
 ROMs, `--play buu` (or `log`, `log2`) starts one game, and `--game <rom>` starts straight into the game a ROM
 belongs to. `python tools\smoke_run.py --rom <rom>` runs a game with scripted button presses and saves a contact
-sheet of what it showed.
+sheet of what it showed. With `-DHYPERBOLIC_BUILD_TESTS=ON`, `ctest --test-dir build` checks what the on-PC build does
+when the system refuses to start the compiler (no ROM needed).
 
 On Linux (`build-essential cmake ninja-build python3 libsdl2-dev libgl-dev zlib1g-dev`, or your distro's
 equivalents):

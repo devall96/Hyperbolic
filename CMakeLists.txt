@@ -209,6 +209,17 @@ add_custom_command(TARGET Hyperbolic POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E rm -f "$<TARGET_FILE_DIR:Hyperbolic>/assets/fonts/licenses/Fredoka-OFL.txt"
     COMMENT "Staging the menu fonts")
 
+# How the on-PC build copes when the compiler is refused (tests/game_build_test.cpp): ctest.
+option(HYPERBOLIC_BUILD_TESTS "Build Hyperbolic's own tests" OFF)
+if(HYPERBOLIC_BUILD_TESTS)
+    enable_testing()
+    find_package(Threads REQUIRED)
+    add_executable(game_build_test tests/game_build_test.cpp src/game_build.cpp)
+    target_include_directories(game_build_test PRIVATE src)
+    target_link_libraries(game_build_test PRIVATE Threads::Threads)
+    add_test(NAME game_build COMMAND game_build_test)
+endif()
+
 # Runtime DLLs for a double-clickable build (MinGW + SDL2).
 if(MINGW)
     get_filename_component(HYPERBOLIC_MINGW_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)

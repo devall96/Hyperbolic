@@ -187,7 +187,7 @@ struct NativeCodeContext {
 // lines. `bios` is empty when no BIOS module is wanted.
 bool build_missing(const HbBuildPaths& paths, const HbGame& game, const std::string& rom,
                    const std::string& rom_sha1, const std::string& bios, const std::string& bios_sha1,
-                   const HbProgress& progress, std::string* error) {
+                   const HbProgress& progress, std::string* error, bool* blocked) {
     const bool need_cart = !hb_module_current(paths, HbModule::Cart, rom_sha1);
     const bool need_bios = !bios.empty() && !hb_module_current(paths, HbModule::Bios, bios_sha1);
     // The cart takes most of the time; the BIOS is small.
@@ -199,10 +199,10 @@ bool build_missing(const HbBuildPaths& paths, const HbGame& game, const std::str
     };
     (void)game;
     if (need_cart &&
-        !hb_build_module(paths, HbModule::Cart, rom, rom_sha1, part(0.0f, split), error))
+        !hb_build_module(paths, HbModule::Cart, rom, rom_sha1, part(0.0f, split), error, blocked))
         return false;
     if (need_bios &&
-        !hb_build_module(paths, HbModule::Bios, bios, bios_sha1, part(split, 1.0f), error))
+        !hb_build_module(paths, HbModule::Bios, bios, bios_sha1, part(split, 1.0f), error, blocked))
         return false;
     return true;
 }
@@ -249,15 +249,17 @@ int prepare_native_code(const char* rom_path, const char* rom_sha1, const char* 
                                  "Hyperbolic (exit %d)\n", paths.kit_dir.c_str(), kExitKitMissing);
             return kExitKitMissing;
         }
+        bool blocked = false;
         auto job = [&](const HbProgress& progress, std::string* error) {
-            return build_missing(paths, game, rom, sha, bios, bsha, progress, error);
+            return build_missing(paths, game, rom, sha, bios, bsha, progress, error, &blocked);
         };
         std::string error;
         if (!hb_run_build_screen(job, game.title, game.theme, paths.out_dir + "/build.log", &error)) {
             if (error.empty()) return kExitBuildClosed;
+            const int code = blocked ? kExitBuildBlocked : kExitBuildFailed;
             std::fprintf(stderr, "[hyperbolic] building %s failed: %s (exit %d)\n", game.title,
-                         error.c_str(), kExitBuildFailed);
-            return kExitBuildFailed;
+                         error.c_str(), code);
+            return code;
         }
     }
     std::string error;
@@ -294,10 +296,12 @@ int run_prepare(std::string rom, const HbGame& game, const std::string& exe_dir,
         std::printf("progress %.3f %s: %s\n", base + span * f, game.short_title, text.c_str());
         std::fflush(stdout);
     };
-    if (!build_missing(paths, game, rom, rom_sha1, bios, bios_sha1, line, &error)) {
+    bool blocked = false;
+    if (!build_missing(paths, game, rom, rom_sha1, bios, bios_sha1, line, &error, &blocked)) {
+        const int code = blocked ? kExitBuildBlocked : kExitBuildFailed;
         std::fprintf(stderr, "[hyperbolic] building %s failed: %s (exit %d)\n", game.title,
-                     error.c_str(), kExitBuildFailed);
-        return kExitBuildFailed;
+                     error.c_str(), code);
+        return code;
     }
     if (last) std::printf("progress 1 Ready\n");
     return 0;
