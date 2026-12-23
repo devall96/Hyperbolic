@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every automatic check for Hyperbolic that needs no ROM, BIOS or full build.
+# The automatic checks for Hyperbolic that need no ROM, BIOS or full build, except the on-PC build test.
 #
 #   scripts/check.sh          exit status 0: everything passed; 1: something failed (listed at the end)
 #
@@ -580,6 +580,7 @@ else
     later "whether the C++ compiles (no C++ compiler here)"
 fi
 
+later "how a game is built on the player's PC when something goes wrong (ctest -R game_build, README.md)"
 later "the full build and the packages (GitHub's Linux AppImage and macOS app workflows; tools/package_release.ps1 on Windows)"
 later "each game built from a real ROM and BIOS, played, saved and loaded on Windows, Linux and Mac"
 later "the audit's byte check against the ROMs and the BIOS (--rom, --bios)"

@@ -7,16 +7,19 @@
 > **Mac (Apple Silicon, macOS 15 or newer):** [**hyperbolic-0.1.2-macos-arm64.zip**](https://github.com/devall96/Hyperbolic/releases/download/v0.1.2/hyperbolic-0.1.2-macos-arm64.zip). Open it and move `Hyperbolic.app` to Applications. It isn't notarized by Apple, so the first time choose *Open Anyway* in *System Settings → Privacy & Security* ([Mac guide](https://github.com/devall96/Hyperbolic/blob/main/docs/macos.md)).
 > With **[RecompLauncher](https://recomplauncher.com)** or **[Quiver](https://quiverlauncher.com)**, update Hyperbolic there.
 
-**A fix release: two places where Buu's Fury and The Legacy of Goku II could close by themselves are fixed, and "Compiling failed" while a game is being built is handled better.** Thank you to the players who reported them.
+**A fix release: all three games had scenes where the program could close by itself, and the ones we know of are fixed. Also, "Compiling failed" while a game is being built is handled better.** Thank you to the players who reported them.
 
 ### 🔧 What's fixed
-- **Buu's Fury: the program no longer closes in the scenes of Goku against Majin Vegeta.** After the first half of the fight, those scenes ran in a slow fallback mode that ended the program after a set amount of work, about half a minute of game time. Whether it happened depended on how fast you went through the text. The scenes now run as normal game code.
-- **The Legacy of Goku II: the program no longer closes at the Mathbook.** In 0.1.1 it could close by itself if the message after picking up the Mathbook in Gohan's bedroom was left open for about half a minute. The cause was the same.
-- **The fallback mode no longer ends the program just because a scene is long.** In our tests of the two scenes above, saving a state, loading it and closing the window also worked in this mode. The same kind of scene code we found in the first *Legacy of Goku* now runs as normal game code. Parts of all three games still use this mode and can stutter there, and a game can still stop for other reasons, so please report it if one does.
+- **Scenes that wait for you no longer close the program.** Some scenes ran in a slow fallback mode that ended the program after a set amount of work, about half a minute of game time. If you pressed on quickly you got through; if you took your time, it could close. These are the scenes we know of, and they now run as normal game code:
+  - **Buu's Fury:** the scenes of Goku against Majin Vegeta, after the first half of the fight.
+  - **The Legacy of Goku II:** the message after picking up the Mathbook in Gohan's bedroom, if it was left open for about half a minute.
+  - **The Legacy of Goku:** the picture of Goku on the Flying Nimbus, if it was left on screen for about half a minute.
+- **The fallback mode no longer ends the program just because a scene is long,** so a scene of this kind that we missed shouldn't close it either. In our tests of the three scenes above, saving a state, loading it and closing the window also worked in this mode. Parts of all three games still use this mode and can stutter there, and a game can still stop for other reasons, so please report it if one does.
 - **The build no longer gives up the first time the compiler is refused.** On one Windows PC the build stopped with *failed to spawn: AccessDenied* (code 25): Windows would not let the compiler in the `gamekit` folder start. Hyperbolic now waits a moment and tries the refused parts again, with fewer compilers at once and at last one at a time. If nothing gets through, it stops after about 15 seconds of waiting. A real compile error still stops the build straight away.
 - **If the compiler stays blocked, Hyperbolic says so.** The message says that Windows or security software stopped a program, which one, and which folder to allow. RecompLauncher shows this as code 28; code 25 still means any other failed build.
 - **Smart App Control is named when it is the reason.** Then Hyperbolic stops at once instead of trying again (see the known limits).
-- **A folder Hyperbolic can't write to gets its own message,** instead of a failed build.
+- **A folder Hyperbolic can't write to and a full disk get their own messages,** instead of a failed build.
+- **The build no longer gets stuck on files dated in the future.** On Windows that could happen if the PC's clock was wrong, or, in some time zones, within hours of a release.
 - **Two copies of Hyperbolic no longer get in each other's way** while a game is being built: the second waits for the first. On Linux the same goes for starting the AppImage twice at once.
 - **Closing the window while a game is being built stops the compiler too.** The next start builds the game from there.
 - **`native/build.log` says more:** which part was refused, the system's error code, and each new try. If a build still fails, please send that file with your report.
@@ -28,7 +31,9 @@
 
 **The Mathbook:** with the message left open, 0.1.1 closed after 37 seconds, on a Mac and on Linux, in a window at normal speed. Without the wait it didn't close. On Linux, this version was still running after more than two minutes with the message open, and went on normally after it. This too started from a prepared save state just before the book.
 
-All three games also ran for 9,000 frames on Linux, without a visible window.
+**The Flying Nimbus:** with the picture left on screen, 0.1.1 closed after about half a minute, on a Mac and on Linux, in a window at normal speed. On the Mac, with a press of A about every three seconds, it didn't close. On Linux, this version was still running after more than two minutes with the picture on screen, and went on normally after it. This too started from a prepared save state, with scripted presses.
+
+The Linux windows were on a virtual screen, not a real one. All three games also ran for 9,000 frames on Linux, without a visible window.
 
 **The build fix:** We don't have the PC where this happened, so we can't promise this cures it there: what refused the compiler (security software is our best guess) isn't known. On Linux: a stand-in compiler that is refused three times and then allowed, one that is always refused, and one with a real compile error; and The Legacy of Goku built from its ROM with the real compiler, normally, with the compiler refused for moments during the build, and with it refused throughout. The build test also passed as a Windows program under Wine. Not tested yet: this version on a real Windows PC or on a Mac.
 

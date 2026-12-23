@@ -28,14 +28,18 @@ fi
 
 mkdir -p "$DATA"
 stamp="$(cat "$PAYLOAD/.build-stamp")"
+current() { [ "$(cat "$DATA/.build-stamp" 2>/dev/null || true)" = "$stamp" ]; }
 # Two copies started together must not refresh the folder at once: the second
 # waits here, then finds it done. The system frees the lock when AppRun ends or
-# goes on to Hyperbolic (9>&-), however it ends.
-if command -v flock >/dev/null 2>&1; then
+# goes on to Hyperbolic (9>&-), however it ends. A folder that is current needs
+# no lock, so it may be one that can't be written to.
+if ! current && command -v flock >/dev/null 2>&1; then
     exec 9>"$DATA/.refresh.lock"
     flock 9 || true
 fi
-if [ "$(cat "$DATA/.build-stamp" 2>/dev/null || true)" != "$stamp" ]; then
+if ! current; then
+    # Emptied first and written last: until then the folder counts as unfinished.
+    : > "$DATA/.build-stamp"
     # Replace the shipped mod packages and game configs wholesale (a removed
     # preloaded mod must go).
     rm -rf "$DATA/mods/packages" "$DATA/lib" "$DATA/games"

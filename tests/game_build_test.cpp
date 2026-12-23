@@ -6,6 +6,7 @@
 //   cmake -DHYPERBOLIC_BUILD_TESTS=ON ... && ctest -R game_build      or by hand:
 //   g++ -std=c++20 -pthread -Isrc tests/game_build_test.cpp src/game_build.cpp -o out/game_build_test
 //   out/game_build_test
+//   out/game_build_test full FOLDER     only this: building in FOLDER, on a disk that is full
 //
 // The waits between tries are the real ones, so it takes about a minute.
 #include "game_build.h"
@@ -21,7 +22,10 @@
 #include <vector>
 
 #if !defined(_WIN32)
+#include <csignal>
+#include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #endif
 
@@ -62,6 +66,9 @@ int fake_recompile(const std::vector<std::string>& args) {
     fs::path out;
     for (size_t i = 0; i + 1 < args.size(); ++i)
         if (args[i] == "--out") out = args[i + 1];
+    // A compiler of the copy that was killed is still at work in this folder.
+    const fs::path state = env("FAKE_STATE");
+    if (env("FAKE_MODE") == "linger" && fs::exists(state / "0") && !fs::exists(state / "ended")) return 1;
     for (int i = 0; i < 6; ++i)
         std::ofstream(out / ("recompiled_00" + std::to_string(i) + ".cpp")) << "// stand-in\n";
     return 0;
@@ -93,6 +100,10 @@ int fake_zig(const std::vector<std::string>& args) {
     if (mode == "refuse" && !link && take_refusal(count)) return refuse("AccessDenied");
     if (mode == "refuse-link" && link && take_refusal(count)) return refuse("AccessDenied");
     if (mode == "slow") nap(0.4);
+    if (mode == "linger" && !link && take_refusal(count)) {
+        nap(2.5);
+        std::ofstream(fs::path(env("FAKE_STATE")) / "ended") << "\n";
+    }
     if (mode == "endless" && !link) nap(600);
     if (mode == "stall" && link && take_refusal(count)) nap(600);
     if (mode == "stall-compile" && !link && take_refusal(count)) nap(600);
@@ -164,14 +175,29 @@ Outcome build(const fs::path& self, const fs::path& root, const std::string& nam
 }
 
 // Another copy of Hyperbolic: this program again, building `game` in `dir`.
-// "crash" ends it, without any cleaning up, as soon as the build has started.
+// "crash" ends it, without any cleaning up, as soon as the build has started;
+// "killed" once a compiler is at work that takes a while. In "no-writing" it may
+// create files but not write to them. Returns 0, 1, or 3 for the folder message.
 int other_copy(const std::vector<std::string>& args) {
-    const bool crash = args.size() > 4 && args[4] == "crash";
+    const std::string how = args.size() > 4 ? args[4] : "";
+#if !defined(_WIN32)
+    if (how == "no-writing") {
+        std::signal(SIGXFSZ, SIG_IGN);
+        const rlimit none{0, 0};
+        setrlimit(RLIMIT_FSIZE, &none);
+    }
+#endif
+    std::thread([&] {
+        while (how == "killed") {
+            if (fs::exists(fs::path(env("FAKE_STATE")) / "0")) std::_Exit(9);
+            nap(0.01);
+        }
+    }).detach();
     std::string error;
     const bool ok = hb_build_module(hb_build_paths(args[2], args[3]), HbModule::Cart, "none", "test",
-        [&](float f, const std::string&) { if (crash && f > 0.05f) std::_Exit(9); }, &error);
-    if (!ok) std::printf("  the other copy: %s\n", error.c_str());
-    return ok ? 0 : 1;
+        [&](float f, const std::string&) { if (how == "crash" && f > 0.05f) std::_Exit(9); }, &error);
+    if (!ok) std::fprintf(stderr, "  the other copy: %s\n", error.c_str());
+    return ok ? 0 : error.find("may be read-only") != std::string::npos ? 3 : 1;
 }
 int start_copy(const fs::path& self, const fs::path& dir, const std::string& game, const std::string& more = "") {
     std::string cmd = "\"" + self.string() + "\" copy \"" + dir.string() + "\" " + game + " " + more;
@@ -197,6 +223,20 @@ int main(int argc, char** argv) {
     // With a space, as in the players' folders.
     const fs::path root = fs::temp_directory_path() / ("hyperbolic build test " + std::to_string(stamp));
     fs::create_directories(root);
+
+    if (args.size() == 3 && args[1] == "full") {
+        std::printf("a full disk\n");
+        const fs::path dir = fs::absolute(args[2]);
+        make_kit(self, root / "full", "ok", 0);
+        HbBuildPaths paths = hb_build_paths((root / "full").string(), "test");
+        paths.out_dir = dir.string();
+        std::string error;
+        check(!hb_build_module(paths, HbModule::Cart, "none", "test", nullptr, &error), "does not build");
+        check(has(error, "disk is full") && has(error, dir.string()) && !has(error, "read-only"), "says so: " + error);
+        std::error_code gone;
+        fs::remove_all(root, gone);
+        return failures ? 1 : 0;
+    }
 
     Outcome o = build(self, root, "never refused", "ok", 0);
     check(o.built && !o.blocked && o.error.empty(), "builds");
@@ -256,6 +296,19 @@ int main(int argc, char** argv) {
     const auto start = std::chrono::steady_clock::now();
     check(start_copy(self, root / "crashed", "test") == 0 &&
               std::chrono::steady_clock::now() - start < std::chrono::seconds(3), "the next one builds at once");
+
+#if !defined(_WIN32)   // (Windows ends the compilers with the program: a job object)
+    std::printf("a copy that was killed while a compiler was at work\n");
+    make_kit(self, root / "killed", "linger", 1);
+    start_copy(self, root / "killed", "test", "killed");
+    check(!fs::exists(root / "killed" / "state" / "ended"), "the compiler is still at work");
+    check(start_copy(self, root / "killed", "test") == 0, "the next one waits for it, then builds");
+
+    std::printf("a folder that takes files but nothing in them\n");
+    make_kit(self, root / "no writing", "ok", 0);
+    const int status = start_copy(self, root / "no writing", "test", "no-writing");
+    check(WIFEXITED(status) && WEXITSTATUS(status) == 3, "the message is about the folder");
+#endif
 
     std::printf("a kit dated in the future\n");
     const fs::path dated = root / "dated" / "gamekit" / "zig" / "lib.zig";

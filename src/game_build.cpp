@@ -347,10 +347,12 @@ int use_past_dates(const fs::path& folder) {
 
 // Held while a folder's modules are built, so that two copies of Hyperbolic
 // don't delete each other's work. The system lets go of it when the program
-// ends, however it ends; the empty file stays.
+// ends, however it ends; the empty file stays. On Linux and macOS the compilers
+// inherit it: when the program is killed they finish what they were compiling,
+// and the folder is theirs until then. (Windows ends them with the program.)
 class FolderLock {
 public:
-    enum class State { Held, Busy, Denied };
+    enum class State { Held, Busy, Denied, Full };
     FolderLock() = default;
     FolderLock(const FolderLock&) = delete;
     FolderLock& operator=(const FolderLock&) = delete;
@@ -361,7 +363,10 @@ public:
             file_ = CreateFileW(path.wstring().c_str(), GENERIC_READ | GENERIC_WRITE,
                                 FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
                                 FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (file_ == INVALID_HANDLE_VALUE) return State::Denied;
+        if (file_ == INVALID_HANDLE_VALUE) {
+            const DWORD e = GetLastError();
+            return e == ERROR_DISK_FULL || e == ERROR_HANDLE_DISK_FULL ? State::Full : State::Denied;
+        }
         OVERLAPPED at{};
         if (LockFileEx(file_, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &at))
             return State::Held;
@@ -373,10 +378,14 @@ public:
 private:
     HANDLE file_ = INVALID_HANDLE_VALUE;
 #else
-    ~FolderLock() { if (file_ >= 0) close(file_); }
+    ~FolderLock() {
+        if (file_ < 0) return;
+        flock(file_, LOCK_UN);   // for every program that inherited it, too
+        close(file_);
+    }
     State take(const fs::path& path) {
-        if (file_ < 0) file_ = open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
-        if (file_ < 0) return State::Denied;
+        if (file_ < 0) file_ = open(path.c_str(), O_RDWR | O_CREAT, 0644);
+        if (file_ < 0) return errno == ENOSPC || errno == EDQUOT ? State::Full : State::Denied;
         if (flock(file_, LOCK_EX | LOCK_NB) == 0) return State::Held;
         return errno == EWOULDBLOCK || errno == EINTR ? State::Busy : State::Held;
     }
@@ -558,6 +567,11 @@ std::string files_text(const std::string& folder) {
                    "Hyperbolic to write there, or move Hyperbolic to a folder where it can.");
 }
 
+std::string full_text(const std::string& folder) {
+    return std::string(hb_text("The disk is full:")) + " " + folder + "\n" +
+           hb_text("Free some space on it, then build the game again.");
+}
+
 std::string stalled_text(const std::string& program) {
     return program + " " +
            hb_text("stopped responding while building the game, three times in a row. Restart the "
@@ -649,8 +663,8 @@ bool build_module(const HbBuildPaths& paths, HbModule which, const std::string& 
     for (bool told = false;; told = true) {
         const FolderLock::State state = lock.take(out / "build.lock");
         if (state == FolderLock::State::Held) break;
-        if (state == FolderLock::State::Denied) {
-            err = files_text(paths.out_dir);
+        if (state != FolderLock::State::Busy) {
+            err = state == FolderLock::State::Full ? full_text(paths.out_dir) : files_text(paths.out_dir);
             return false;
         }
         if (g_cancelled) { err.clear(); return false; }
@@ -666,9 +680,11 @@ bool build_module(const HbBuildPaths& paths, HbModule which, const std::string& 
     fs::remove_all(work, ec);
     fs::create_directories(gen, ec);
     // Tried before anything runs: no retry makes a read-only folder writable.
+    errno = 0;
     if (ec || !(std::ofstream(work / "write-test") << "ok" << std::flush)) {
+        const bool full = ec ? ec == std::errc::no_space_on_device : errno == ENOSPC;
         fs::remove_all(work, ec);
-        err = files_text(paths.out_dir);
+        err = full ? full_text(paths.out_dir) : files_text(paths.out_dir);
         return false;
     }
     std::ofstream log(log_path, std::ios::app);

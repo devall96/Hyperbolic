@@ -158,13 +158,18 @@ cmake --build build
 build\Hyperbolic.exe
 ```
 
+MSYS2's SDL2 is now `sdl2-compat`: its `SDL2.dll` needs `SDL3.dll`, which the build doesn't copy. To start such a build
+outside this shell, put `C:\msys64\mingw64\bin\SDL3.dll` beside `Hyperbolic.exe`. The released packages use MSYS2's
+last real SDL2 package instead (see `.github/workflows/windows.yml`).
+
 `tools\zig_toolchain.py` downloads Zig 0.17.1 from ziglang.org (100 MB), checks its SHA-256 and trims it to what the
 game kit needs. `Hyperbolic.exe --kit-selftest` checks the kit without a ROM, `--list-games` prints the supported
 ROMs, `--play buu` (or `log`, `log2`) starts one game, and `--game <rom>` starts straight into the game a ROM
 belongs to. `python tools\smoke_run.py --rom <rom>` runs a game with scripted button presses and saves a contact
 sheet of what it showed. With `-DHYPERBOLIC_BUILD_TESTS=ON`, `ctest --test-dir build -R game_build` checks the on-PC build
 with a stand-in compiler (no ROM needed): refused, stuck or failing compilers, two copies at once, files dated in the
-future and a folder that can't be written to. `scripts/check.sh` runs every check that needs no full build.
+future, a folder that can't be written to and a full disk. `scripts/check.sh` runs the checks that need no full build,
+except this one, and lists what it leaves out.
 
 On Linux (`build-essential cmake ninja-build python3 libsdl2-dev libgl-dev zlib1g-dev`, or your distro's
 equivalents):

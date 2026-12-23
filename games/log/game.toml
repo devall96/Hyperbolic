@@ -1233,3 +1233,8 @@ note = "Hyperbolic: callback reached only through data pointers (3 references); 
 addr = 0x0800DF14
 mode = "thumb"
 note = "Hyperbolic: callback reached only through data pointers (1 reference); it returns when the cutscene or wait it runs is over, so a miss kept the whole scene on the interpreter"
+
+[[extra_func]]
+addr = 0x0800DCD4
+mode = "thumb"
+note = "Hyperbolic: callback reached only through a data pointer (1 reference); it shows a full-screen picture and returns when the player moves on, so a miss kept the whole wait on the interpreter"
