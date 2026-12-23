@@ -18,10 +18,12 @@
 **Each game builds itself again once** the first time you start it after this update. Your saves and settings stay.
 
 ### How it was tested
-We don't have the PC where this happened, so we can't promise this cures it there: what refused the compiler (security software is our best guess) isn't known. On Linux: a stand-in compiler that is refused three times and then allowed, one that is always refused, and one with a real compile error; and The Legacy of Goku built from its ROM with the real compiler, normally, with the compiler refused for moments during the build, and with it refused throughout. The build test also passed as a Windows program under Wine. Not tested yet: this version on a real Windows PC or on a Mac.
+**The Buu's Fury fight:** on Linux, 0.1.1 closed at the same point of the scene every time; with the fix the fight runs on through both halves and the scenes between them. This used a prepared save and scripted play, not a normal playthrough, and the player who reported it sent no log, so please tell us if it still closes for you. All three games also ran for 9,000 frames without a problem.
+
+**The build fix:** We don't have the PC where this happened, so we can't promise this cures it there: what refused the compiler (security software is our best guess) isn't known. On Linux: a stand-in compiler that is refused three times and then allowed, one that is always refused, and one with a real compile error; and The Legacy of Goku built from its ROM with the real compiler, normally, with the compiler refused for moments during the build, and with it refused throughout. The build test also passed as a Windows program under Wine. Not tested yet: this version on a real Windows PC or on a Mac.
 
 ### Known limits
-The same as 0.1.1: only the opening of each game has been run, widescreen has open reports upstream, and a controller can need one click on the window before it responds.
+The same as 0.1.1: apart from the fight above, only the opening of each game has been run, widescreen has open reports upstream, and a controller can need one click on the window before it responds.
 
 > [!IMPORTANT]
 > **Made with AI.** Written by Claude (Anthropic) through Claude Code, directed and tested by [devall96](https://github.com/devall96). Bring your own ROMs and BIOS: no game files, and no code or data from any game, are included. Not affiliated with the games' owners or publishers, or with Nintendo. Non-commercial use only (gbarecomp is PolyForm Noncommercial 1.0.0).
