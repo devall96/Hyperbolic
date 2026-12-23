@@ -1,0 +1,26 @@
+## Hyperbolic 0.1.2
+
+> [!TIP]
+> ### ⬇️ Download
+> **Windows:** [**Hyperbolic-0.1.2-windows-x64.zip**](https://github.com/devall96/Hyperbolic/releases/download/v0.1.2/Hyperbolic-0.1.2-windows-x64.zip). Unzip it over your old folder (your ROMs, BIOS, saves and settings stay) or anywhere new, then run `Hyperbolic.exe`.
+> **Linux and Steam Deck:** [**Hyperbolic-0.1.2-linux-x86_64.AppImage**](https://github.com/devall96/Hyperbolic/releases/download/v0.1.2/Hyperbolic-0.1.2-linux-x86_64.AppImage).
+> **Mac (Apple Silicon, macOS 15 or newer):** [**hyperbolic-0.1.2-macos-arm64.zip**](https://github.com/devall96/Hyperbolic/releases/download/v0.1.2/hyperbolic-0.1.2-macos-arm64.zip). Open it and move `Hyperbolic.app` to Applications. It isn't notarized by Apple, so the first time choose *Open Anyway* in *System Settings → Privacy & Security* ([Mac guide](https://github.com/devall96/Hyperbolic/blob/main/docs/macos.md)).
+> With **[RecompLauncher](https://recomplauncher.com)** or **[Quiver](https://quiverlauncher.com)**, update Hyperbolic there.
+
+**A fix release for "Compiling failed" while a game is being built.** Thank you to the player who reported it.
+
+### 🔧 What's fixed
+- **The build no longer gives up the first time the compiler is refused.** On one Windows PC the build stopped with *failed to spawn: AccessDenied* (code 25): Windows would not let the compiler in the `gamekit` folder start. Hyperbolic now waits a moment and tries the refused parts again, with fewer compilers at once and at last one at a time. If nothing gets through, it stops after about 15 seconds of waiting. A real compile error still stops the build straight away.
+- **If the compiler stays blocked, Hyperbolic says so.** The message now says that Windows or security software stopped the compiler, and names the folder to allow in it. RecompLauncher shows this as code 28; code 25 still means any other failed build.
+- **`native/build.log` says more:** which part was refused, the system's error code, and each new try. If a build still fails, please send that file with your report.
+
+Nothing else changes: the game code, sound and picture are the same as 0.1.1, and games you have already built don't need building again.
+
+### How it was tested
+We don't have the PC where this happened, so we can't promise this cures it there: what refused the compiler (security software is our best guess) isn't known. On Linux: a stand-in compiler that is refused three times and then allowed, one that is always refused, and one with a real compile error; and The Legacy of Goku built from its ROM with the real compiler, normally, with the compiler refused for moments during the build, and with it refused throughout. Not tested yet: this version on Windows or on a Mac.
+
+### Known limits
+The same as 0.1.1: only the opening of each game has been run, widescreen has open reports upstream, and a controller can need one click on the window before it responds.
+
+> [!IMPORTANT]
+> **Made with AI.** Written by Claude (Anthropic) through Claude Code, directed and tested by [devall96](https://github.com/devall96). Bring your own ROMs and BIOS: no game files, and no code or data from any game, are included. Not affiliated with the games' owners or publishers, or with Nintendo. Non-commercial use only (gbarecomp is PolyForm Noncommercial 1.0.0).
