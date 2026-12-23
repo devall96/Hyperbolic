@@ -7,17 +7,18 @@
 > **Mac (Apple Silicon, macOS 15 or newer):** [**hyperbolic-0.1.2-macos-arm64.zip**](https://github.com/devall96/Hyperbolic/releases/download/v0.1.2/hyperbolic-0.1.2-macos-arm64.zip). Open it and move `Hyperbolic.app` to Applications. It isn't notarized by Apple, so the first time choose *Open Anyway* in *System Settings → Privacy & Security* ([Mac guide](https://github.com/devall96/Hyperbolic/blob/main/docs/macos.md)).
 > With **[RecompLauncher](https://recomplauncher.com)** or **[Quiver](https://quiverlauncher.com)**, update Hyperbolic there.
 
-**A fix release for "Compiling failed" while a game is being built.** Thank you to the player who reported it.
+**A fix release: Buu's Fury no longer stops in the Goku against Majin Vegeta fight, and "Compiling failed" while a game is being built is handled better.** Thank you to the players who reported them.
 
 ### 🔧 What's fixed
+- **Buu's Fury: the program no longer closes during Goku against Majin Vegeta.** After the first half of the fight, the scenes that follow ran in a slow fallback mode that gave up after about 34 seconds and ended the program. Those scenes now run as normal game code, and a long scene in the fallback mode can't end the program any more. The same kind of scene code was added for both Legacy of Goku games.
 - **The build no longer gives up the first time the compiler is refused.** On one Windows PC the build stopped with *failed to spawn: AccessDenied* (code 25): Windows would not let the compiler in the `gamekit` folder start. Hyperbolic now waits a moment and tries the refused parts again, with fewer compilers at once and at last one at a time. If nothing gets through, it stops after about 15 seconds of waiting. A real compile error still stops the build straight away.
 - **If the compiler stays blocked, Hyperbolic says so.** The message now says that Windows or security software stopped the compiler, and names the folder to allow in it. RecompLauncher shows this as code 28; code 25 still means any other failed build.
 - **`native/build.log` says more:** which part was refused, the system's error code, and each new try. If a build still fails, please send that file with your report.
 
-Nothing else changes: the game code, sound and picture are the same as 0.1.1, and games you have already built don't need building again.
+**Each game builds itself again once** the first time you start it after this update. Your saves and settings stay.
 
 ### How it was tested
-We don't have the PC where this happened, so we can't promise this cures it there: what refused the compiler (security software is our best guess) isn't known. On Linux: a stand-in compiler that is refused three times and then allowed, one that is always refused, and one with a real compile error; and The Legacy of Goku built from its ROM with the real compiler, normally, with the compiler refused for moments during the build, and with it refused throughout. Not tested yet: this version on Windows or on a Mac.
+We don't have the PC where this happened, so we can't promise this cures it there: what refused the compiler (security software is our best guess) isn't known. On Linux: a stand-in compiler that is refused three times and then allowed, one that is always refused, and one with a real compile error; and The Legacy of Goku built from its ROM with the real compiler, normally, with the compiler refused for moments during the build, and with it refused throughout. The build test also passed as a Windows program under Wine. Not tested yet: this version on a real Windows PC or on a Mac.
 
 ### Known limits
 The same as 0.1.1: only the opening of each game has been run, widescreen has open reports upstream, and a controller can need one click on the window before it responds.
