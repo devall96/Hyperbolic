@@ -7,15 +7,12 @@
 > **Mac (Apple Silicon, macOS 15 or newer):** [**hyperbolic-0.1.2-macos-arm64.zip**](https://github.com/devall96/Hyperbolic/releases/download/v0.1.2/hyperbolic-0.1.2-macos-arm64.zip). Open it and move `Hyperbolic.app` to Applications. It isn't notarized by Apple, so the first time choose *Open Anyway* in *System Settings → Privacy & Security* ([Mac guide](https://github.com/devall96/Hyperbolic/blob/main/docs/macos.md)).
 > With **[RecompLauncher](https://recomplauncher.com)** or **[Quiver](https://quiverlauncher.com)**, update Hyperbolic there.
 
-**A fix release: Buu's Fury and The Legacy of Goku II no longer close by themselves in two scenes where 0.1.1 did, and "Compiling failed" while a game is being built is handled better.** Thank you to the players who reported them.
+**A fix release: two places where Buu's Fury and The Legacy of Goku II could close by themselves are fixed, and "Compiling failed" while a game is being built is handled better.** Thank you to the players who reported them.
 
 ### 🔧 What's fixed
-- **Two scenes where the program closed by itself.** Both ran in a slow fallback mode that ended the program after a set amount of work, about half a minute of game time.
-  - *Buu's Fury*, Goku against Majin Vegeta: the scenes after the first half of the fight. Seen on Linux and on a Mac. Whether it happened depended on how fast you went through the text.
-  - *The Legacy of Goku II*, Gohan's bedroom at the start of the chapter: when picking up the Mathbook. Seen on a Mac.
-
-  Both now run as normal game code, and so does the same kind of scene code we found in *The Legacy of Goku*.
-- **The fallback mode no longer ends the program just because a scene is long.** The picture and the menu also keep working in scenes where they used to freeze, so you can still save or quit. Parts of all three games still use this mode and can stutter there, and a game can still stop for other reasons, so please report it if one does.
+- **Buu's Fury: the program no longer closes in the scenes of Goku against Majin Vegeta.** After the first half of the fight, those scenes ran in a slow fallback mode that ended the program after a set amount of work, about half a minute of game time. Whether it happened depended on how fast you went through the text. The scenes now run as normal game code.
+- **The Legacy of Goku II: the program no longer closes at the Mathbook.** In 0.1.1 it could close by itself if the message after picking up the Mathbook in Gohan's bedroom was left open for about half a minute. The cause was the same.
+- **The fallback mode no longer ends the program just because a scene is long.** In our tests of the two scenes above, saving a state, loading it and closing the window also worked in this mode. The same kind of scene code we found in the first *Legacy of Goku* now runs as normal game code. Parts of all three games still use this mode and can stutter there, and a game can still stop for other reasons, so please report it if one does.
 - **The build no longer gives up the first time the compiler is refused.** On one Windows PC the build stopped with *failed to spawn: AccessDenied* (code 25): Windows would not let the compiler in the `gamekit` folder start. Hyperbolic now waits a moment and tries the refused parts again, with fewer compilers at once and at last one at a time. If nothing gets through, it stops after about 15 seconds of waiting. A real compile error still stops the build straight away.
 - **If the compiler stays blocked, Hyperbolic says so.** The message says that Windows or security software stopped a program, which one, and which folder to allow. RecompLauncher shows this as code 28; code 25 still means any other failed build.
 - **Smart App Control is named when it is the reason.** Then Hyperbolic stops at once instead of trying again (see the known limits).
@@ -27,7 +24,11 @@
 **Each game builds itself again once** the first time you start it after this update. Your saves and settings stay.
 
 ### How it was tested
-**The Buu's Fury fight:** on Linux, 0.1.1 closed in the scenes after the first half in every run with the same button timing; with the fix the fight runs on through both halves and the scenes between them. This used a prepared save and scripted play, not a normal playthrough, and the player who reported it sent no log, so please tell us if it still closes for you. All three games also ran for 9,000 frames without a problem.
+**The Buu's Fury fight:** with 0.1.1 on a Mac, in a normal window at normal speed and with a press of A every two seconds, the program closed about a minute into the scenes. With quick presses it got through. In scripted runs on Linux, without a visible window, 0.1.1 closed there too. With this version's code the same runs go on through both halves and the scenes between and after them, also when those scenes are kept in the fallback mode on purpose. All of this used a prepared save state and scripted presses, not a normal playthrough, and the player who reported it sent no log, so please tell us if it still closes for you.
+
+**The Mathbook:** with the message left open, 0.1.1 closed after 37 seconds, on a Mac and on Linux, in a window at normal speed. Without the wait it didn't close. On Linux, this version was still running after more than two minutes with the message open, and went on normally after it. This too started from a prepared save state just before the book.
+
+All three games also ran for 9,000 frames on Linux, without a visible window.
 
 **The build fix:** We don't have the PC where this happened, so we can't promise this cures it there: what refused the compiler (security software is our best guess) isn't known. On Linux: a stand-in compiler that is refused three times and then allowed, one that is always refused, and one with a real compile error; and The Legacy of Goku built from its ROM with the real compiler, normally, with the compiler refused for moments during the build, and with it refused throughout. The build test also passed as a Windows program under Wine. Not tested yet: this version on a real Windows PC or on a Mac.
 
