@@ -71,11 +71,19 @@ jobs:
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "Hyperbolic $v"
 
-      - name: Tools (the runner's own MSYS2, where package_release.ps1 looks for the licences)
+      # The runner's own MSYS2, where package_release.ps1 looks for the licences.
+      # SDL2 is pinned to MSYS2's last real SDL2 package (the DLL 0.1.1 shipped):
+      # its "SDL2" is now sdl2-compat, whose SDL2.dll needs SDL3.dll beside it.
+      - name: Tools
+        shell: C:\msys64\usr\bin\bash.exe --login -eo pipefail {0}
         run: |
-          C:\msys64\usr\bin\bash.exe -lc "pacman -Sy --needed --noconfirm mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-SDL2"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          C:\msys64\usr\bin\bash.exe -lc "pacman -Q | grep -E 'x86_64-(gcc|gcc-libs|cmake|ninja|SDL2|libwinpthread)[ -]'"
+          export PATH=/usr/bin:$PATH
+          sdl=mingw-w64-x86_64-SDL2-2.32.10-1-any.pkg.tar.zst
+          pacman -Sy --needed --noconfirm mingw-w64-x86_64-{gcc,cmake,ninja}
+          curl -fsSL -o "/tmp/$sdl" "https://repo.msys2.org/mingw/mingw64/$sdl"
+          echo "5991afbcfeb2f8b838ab80b2270d713a727199ca392715677a7c1931a0d9ecef  /tmp/$sdl" | sha256sum -c
+          pacman -U --noconfirm "/tmp/$sdl"
+          pacman -Q | grep -E 'x86_64-(gcc|cmake|ninja|SDL2|libwinpthread|libstdc)'
 
       - name: Zig for the game kit (cached)
         id: zig
