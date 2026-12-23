@@ -7,7 +7,7 @@
 > **Mac (Apple Silicon, macOS 15 or newer):** [**hyperbolic-0.1.2-macos-arm64.zip**](https://github.com/devall96/Hyperbolic/releases/download/v0.1.2/hyperbolic-0.1.2-macos-arm64.zip). Open it and move `Hyperbolic.app` to Applications. It isn't notarized by Apple, so the first time choose *Open Anyway* in *System Settings → Privacy & Security* ([Mac guide](https://github.com/devall96/Hyperbolic/blob/main/docs/macos.md)).
 > With **[RecompLauncher](https://recomplauncher.com)** or **[Quiver](https://quiverlauncher.com)**, update Hyperbolic there.
 
-**A fix release: all three games had scenes where the program could close by itself, and the ones we know of are fixed. Also, "Compiling failed" while a game is being built is handled better, and the menu and widescreen have the right size on Retina Macs.** Thank you to the players who reported them.
+**A fix release: all three games had scenes where the program could close by itself, and the ones we know of are fixed. Also, "Compiling failed" while a game is being built is handled better, the mouse works properly in the in-game menu, and the menu and widescreen have the right size on Retina Macs.** Thank you to the players who reported them.
 
 ### 🔧 What's fixed
 - **Scenes that wait for you no longer close the program.** Some scenes ran in a slow fallback mode that ended the program after a set amount of work, about half a minute of game time. If you pressed on quickly you got through; if you took your time, it could close. These are the scenes we know of, and they now run as normal game code:
@@ -21,6 +21,10 @@
 - **A folder Hyperbolic can't write to and a full disk get their own messages,** instead of a failed build.
 - **The build no longer gets stuck on files dated in the future.** On Windows that could happen if the PC's clock was wrong, or, in some time zones, within hours of a release.
 - **On Macs with a Retina screen, the in-game menu and widescreen fill the window.** The menu was drawn at a quarter of its size in the top left corner, with its left edge cut off, and with widescreen on the game filled only a quarter of the window. Both were already wrong in 0.1.1.
+- **Mouse clicks in the in-game menu count.** In 0.1.1 a click was lost if the mouse moved even a little while the button was down.
+- **Clicks made during play no longer act in the menu.** With widescreen on, a click in the game was carried out when you next opened the menu. If it was on the spot of *Load state* or *Save state*, that loaded the state or saved over it. Without widescreen this needed the menu to be opened again right after the click. Holding the button on a row while Esc closed the menu could do the same.
+- **The left arrow next to a menu setting goes back.** A click on it went forward.
+- **On Macs, a click on *Fullscreen* in the menu gets you back to the window.** It got stuck in fullscreen.
 - **Two copies of Hyperbolic no longer get in each other's way** while a game is being built: the second waits for the first. On Linux the same goes for starting the AppImage twice at once.
 - **Closing the window while a game is being built stops the compiler too.** The next start builds the game from there.
 - **`native/build.log` says more:** which part was refused, the system's error code, and each new try. If a build still fails, please send that file with your report.
@@ -42,6 +46,7 @@ The Linux windows were on a virtual screen, not a real one. All three games also
 - **Windows may warn about this download or block it,** because it isn't signed. If you see *Windows protected your PC*, choose *More info*, then *Run anyway*, if you trust this download.
 - **Smart App Control (Windows 11) blocks Hyperbolic while it is on.** It refuses unsigned programs it doesn't know, and that includes the game Hyperbolic builds on your PC. On our test PC 0.1.1 didn't start at all with it on; a test build of this version opened, but couldn't build a game.
 - **Steam Deck: not tested.** The AppImage is made to run there, but nobody has played Hyperbolic on one yet.
+- **In the smallest window (scale 1) the in-game menu shows no settings,** only the tabs. Make the window bigger by dragging its corner, or press Esc, Down, Right: that raises the window scale even though you cannot see the row.
 - The same as 0.1.1: apart from the fight above, only the opening of each game has been run, widescreen has open reports upstream, and a controller can need one click on the window before it responds.
 
 > [!IMPORTANT]

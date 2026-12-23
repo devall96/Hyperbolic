@@ -580,6 +580,7 @@ else
     later "whether the C++ compiles (no C++ compiler here)"
 fi
 
+later "the engine's own tests, the menu's among them (scripts/engine-tests.sh)"
 later "how a game is built on the player's PC when something goes wrong (ctest -R game_build, README.md)"
 later "the full build and the packages (GitHub's Linux AppImage and macOS app workflows; tools/package_release.ps1 on Windows)"
 later "each game built from a real ROM and BIOS, played, saved and loaded on Windows, Linux and Mac"
