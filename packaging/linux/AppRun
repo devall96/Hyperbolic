@@ -28,6 +28,13 @@ fi
 
 mkdir -p "$DATA"
 stamp="$(cat "$PAYLOAD/.build-stamp")"
+# Two copies started together must not refresh the folder at once: the second
+# waits here, then finds it done. The system frees the lock when AppRun ends or
+# goes on to Hyperbolic (9>&-), however it ends.
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"$DATA/.refresh.lock"
+    flock 9 || true
+fi
 if [ "$(cat "$DATA/.build-stamp" 2>/dev/null || true)" != "$stamp" ]; then
     # Replace the shipped mod packages and game configs wholesale (a removed
     # preloaded mod must go).
@@ -60,4 +67,4 @@ export HYPERBOLIC_KIT_DIR="$PAYLOAD/gamekit"
 # from the folder the AppImage was started in.
 export HYPERBOLIC_CALLER_CWD="$PWD"
 cd "$DATA"
-exec "$DATA/Hyperbolic" "$@"
+exec "$DATA/Hyperbolic" "$@" 9>&-

@@ -69,6 +69,17 @@ elseif(UNIX AND NOT APPLE)
     target_link_options(gba_recompile PRIVATE -static-libstdc++ -static-libgcc)
 endif()
 
+# Hyperbolic hands it the ROM's and the folders' paths as UTF-8, so it needs the
+# same UTF-8 code page as Hyperbolic itself, or a folder named in another script
+# than Windows' own language can't be opened.
+if(WIN32)
+    enable_language(RC)
+    file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/recomp-ui/windows/recomp_utf8.manifest" HYPERBOLIC_UTF8_MANIFEST)
+    file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/gba_recompile_utf8.rc"
+         CONTENT "1 24 \"@HYPERBOLIC_UTF8_MANIFEST@\"\n" @ONLY)
+    target_sources(gba_recompile PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gba_recompile_utf8.rc")
+endif()
+
 # The game kit next to the program (tools/make_gamekit.py): the recompiler, the
 # module SDK and the compiler (tools/zig_toolchain.py).
 if(WIN32)

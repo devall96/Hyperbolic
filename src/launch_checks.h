@@ -15,7 +15,7 @@ enum HyperbolicExit {
     kExitBuildFailed = 25,     // building the game from the ROM failed (see native/build.log)
     kExitKitMissing = 26,      // the game kit (recompiler and compiler) is missing
     kExitBuildClosed = 27,     // the player closed the window while the game was being built
-    kExitBuildBlocked = 28,    // Windows or security software kept stopping the compiler
+    kExitBuildBlocked = 28,    // Windows or security software blocked a part of the build
 };
 
 // Sends stdout and stderr to <exe dir>/logs/hyperbolic.log, keeping the last

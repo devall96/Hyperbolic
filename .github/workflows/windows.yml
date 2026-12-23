@@ -42,7 +42,7 @@ on:
       - ".github/workflows/windows.yml"
 
 permissions:
-  contents: write
+  contents: read
 
 defaults:
   run:
@@ -51,15 +51,17 @@ defaults:
 
 jobs:
   zip:
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           submodules: recursive
 
       # The audit runs python -P, which needs 3.11 or newer.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
 
@@ -86,15 +88,14 @@ jobs:
           pacman -Q | grep -E 'x86_64-(gcc|cmake|ninja|SDL2|libwinpthread|libstdc)'
 
       - name: Zig for the game kit (cached)
-        id: zig
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: tools/toolchain-cache/zig-windows
           key: zig-windows-${{ hashFiles('tools/zig_toolchain.py') }}
 
-      - name: Fetch Zig
-        if: ${{ steps.zig.outputs.cache-hit != 'true' }}
-        run: python tools\zig_toolchain.py --platform windows --dest tools\toolchain-cache\zig-windows
+      - name: Fetch or check Zig
+        # --check: a cached copy counts only if it matches the pinned release, file by file.
+        run: python tools\zig_toolchain.py --platform windows --dest tools\toolchain-cache\zig-windows --check
 
       - name: Build
         run: |
@@ -122,14 +123,22 @@ jobs:
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
           $env:SDL_AUDIODRIVER = 'dummy'
           $env:SDL_VIDEODRIVER = 'dummy'
-          foreach ($check in '--list-games', '--kit-selftest') {
+          # The second self-test runs on files dated ahead, as a zip packed east of the player's
+          # time zone leaves them: Zig 0.17.1 alone locks itself up on those.
+          foreach ($check in '--list-games', '--kit-selftest', '--kit-selftest') {
               $p = Start-Process $exe $check -Wait -PassThru -NoNewWindow `
                   -RedirectStandardOutput "$dir\out.txt" -RedirectStandardError "$dir\err.txt"
               Get-Content "$dir\out.txt", "$dir\err.txt"
               if ($p.ExitCode -ne 0) { throw "$check failed with exit code $($p.ExitCode)" }
+              if ($check -eq '--kit-selftest') {
+                  $log = Get-Content (Join-Path (Split-Path $exe) 'native\selftest\build.log') -Raw
+                  if ($log -match 'stopped responding') { throw "the compiler got stuck:`n$log" }
+                  $ahead = (Get-Date).AddHours(14)
+                  Get-ChildItem (Join-Path (Split-Path $exe) 'gamekit') -Recurse -File | ForEach-Object { $_.LastWriteTime = $ahead }
+              }
           }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Hyperbolic-${{ steps.ver.outputs.version }}-windows-x64
           path: |
@@ -137,12 +146,26 @@ jobs:
             out/release/SHA256SUMS.txt
             out/release/BUILDINFO.json
 
-      - name: Attach to release v${{ steps.ver.outputs.version }}
-        if: ${{ inputs.publish }}
+  # The only job that may write to the repository. It never replaces a file that
+  # is already on the release: what was tested stays what is published.
+  publish:
+    if: ${{ inputs.publish }}
+    needs: zip
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: Hyperbolic-${{ needs.zip.outputs.version }}-windows-x64
+          path: release
+
+      - name: Attach to release v${{ needs.zip.outputs.version }}
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          gh release upload "v${{ steps.ver.outputs.version }}" --clobber `
-            "out/release/Hyperbolic-${{ steps.ver.outputs.version }}-windows-x64.zip" `
-            out/release/SHA256SUMS.txt out/release/BUILDINFO.json
-          exit $LASTEXITCODE
+          cd release
+          tr -d '\r' < SHA256SUMS.txt | sha256sum -c
+          gh release upload "v${{ needs.zip.outputs.version }}" \
+            "Hyperbolic-${{ needs.zip.outputs.version }}-windows-x64.zip" SHA256SUMS.txt BUILDINFO.json

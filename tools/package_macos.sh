@@ -251,6 +251,16 @@ done
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --strict --verbose=2 "$app"
 
+# Files dated in the future can lock up Zig 0.17.1 (src/game_build.cpp,
+# use_past_dates): two days before the commit is in the past in every time zone.
+python3 - "$stage" "$(git -C "$root" log -1 --format=%ct)" <<'PY'
+import os, sys
+when = int(sys.argv[2]) - 2 * 86400
+for folder, _, files in os.walk(sys.argv[1]):
+    for name in files:
+        os.utime(os.path.join(folder, name), (when, when), follow_symlinks=False)
+PY
+
 # ---- zip, sums, build info ----------------------------------------------------------
 zip_path="$out/$name.zip"
 rm -f "$zip_path"

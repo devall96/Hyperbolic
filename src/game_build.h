@@ -40,12 +40,23 @@ using HbProgress = std::function<void(float fraction, const std::string& text)>;
 // place; otherwise false with `error` set. A log of the run is left in
 // <out_dir>/build.log. Safe to run from a worker thread.
 //
-// When the system refuses to start the compiler (security software does), the
-// refused parts are tried again a few times, at last one by one. `blocked`, when
-// given, is set to true if access was still denied after that.
+// Only one copy of Hyperbolic builds in a folder at a time; another one waits
+// for it. When the system refuses to start the compiler (security software
+// does), the refused parts are tried again a few times, at last one by one, and
+// so is a compiler that got stuck. `blocked`, when given, is set to true if a
+// program was still not allowed to start after that. A cancelled build returns
+// false with an empty `error`.
 bool hb_build_module(const HbBuildPaths& paths, HbModule which, const std::string& source_path,
                      const std::string& sha1, const HbProgress& progress, std::string* error,
                      bool* blocked = nullptr);
+
+// Ends the running build and the compilers it started. For good: the build window
+// was closed and the program is about to quit.
+void hb_cancel_build();
+
+// What the player reads when an App Control policy of Windows (Smart App Control)
+// refuses `file`: a part of the game kit, or a module that was just built.
+std::string hb_app_control_text(const std::string& file);
 
 // Checks the game kit works on this machine without a ROM: compiles a stand-in
 // module (one function, SHA-1 "selftest") into <out_dir>/selftest and returns

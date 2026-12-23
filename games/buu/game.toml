@@ -7222,3 +7222,16 @@ note = "Hyperbolic: script callback, reached only through data pointers (140 ref
 addr = 0x0800424E
 mode = "thumb"
 note = "Hyperbolic: callback reached only through data pointers (86 references); it returns when the cutscene or wait it runs is over, so a miss kept the whole scene on the interpreter"
+
+# The Story Items dispatcher bounds its unsigned selector to eight entries at
+# 0x08016AAC, then loads a halfword offset and adds it to PC at 0x08016AB8.
+# Include every case, including both scrolling directions, in native discovery.
+[[jump_table]]
+addr = 0x08016ABC
+stride = 2
+count = 8
+format = "u16_rel_thumb"
+base = 0x08016ABC
+entries_mode = "thumb"
+name = "story_items_dispatch"
+note = "Reviewed eight-way Story Items dispatcher; original-image offsets and branch targets"

@@ -110,6 +110,11 @@ Copy-One (Join-Path $root 'recomp-ui\assets\common\fonts\NOTICE.md') 'licenses\L
 Copy-One (Join-Path $root 'recomp-ui\src\third_party\imgui\LICENSE.txt') 'licenses\DearImGui-MIT.txt'
 Copy-One (Join-Path $root 'docs\README-release.txt') 'README.txt'
 
+# A zip keeps local times without a time zone, and Zig 0.17.1 can lock itself up on files dated in the
+# future (src/game_build.cpp, use_past_dates). Two days before the commit is in the past in every zone.
+$date = [DateTimeOffset]::FromUnixTimeSeconds([long](git -C $root log -1 --format=%ct)).UtcDateTime.AddDays(-2)
+foreach ($f in Get-ChildItem $stage -Recurse -File -Force) { $f.LastWriteTimeUtc = $date }
+
 # ---- audit ---------------------------------------------------------------------
 $roms = @()
 foreach ($r in "DBZ Buu\Dragon Ball Z - Buu's Fury (USA).gba", 'DBZ LoG2\Dragon Ball Z - The Legacy of Goku II (USA).gba',

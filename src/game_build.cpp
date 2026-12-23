@@ -26,7 +26,9 @@
 #include <windows.h>
 #else
 #include <fcntl.h>
+#include <signal.h>
 #include <spawn.h>
+#include <sys/file.h>
 #if defined(__APPLE__)
 #include <sys/xattr.h>
 #endif
@@ -132,8 +134,12 @@ std::wstring quote_arg(const std::wstring& a) {
 }
 #endif
 
+// Set by hb_cancel_build: the player closed the build window.
+std::atomic<bool> g_cancelled{false};
+
 struct ToolRun {
     int code = -1;           // the tool's exit code; -1 when it did not start or was killed
+    bool stalled = false;    // it stopped doing anything and was ended (see stall_seconds)
     long os_error = 0;       // why it could not start: GetLastError() or errno
     const char* step = "";   // the system call that failed
 };
@@ -145,7 +151,21 @@ ToolRun not_started(long os_error, const char* step) {
     return r;
 }
 
-// Runs argv[0] with the arguments, its output going to `log_path`.
+#if defined(_WIN32)
+// How long a tool may do nothing at all before it counts as stuck. Zig 0.17.1
+// can lock itself up on its own cache and then waits for ever
+// (use_past_dates below has the known cause). A slow PC doesn't come near this:
+// any processor time or any file access, by the tool or a program it started,
+// starts the count again, and time the PC spends asleep doesn't count.
+int stall_seconds() {
+    const char* v = std::getenv("HYPERBOLIC_STALL_SECONDS");
+    const int n = v ? std::atoi(v) : 0;
+    return n > 0 ? n : 120;
+}
+#endif
+
+// Runs argv[0] with the arguments, its output going to `log_path`. Ends it,
+// and whatever it started, when the build is cancelled or it is stuck.
 ToolRun run_tool(const std::vector<std::string>& argv, const fs::path& log_path) {
 #if defined(_WIN32)
     std::wstring cmd;
@@ -158,6 +178,15 @@ ToolRun run_tool(const std::vector<std::string>& argv, const fs::path& log_path)
                              CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (log == INVALID_HANDLE_VALUE)
         return not_started(static_cast<long>(GetLastError()), "CreateFile");
+    // A job holds the tool and every program it starts, and nothing else: it
+    // counts their work together, ends them together, and Windows ends them
+    // too if Hyperbolic itself goes away.
+    HANDLE job = CreateJobObjectW(nullptr, nullptr);
+    if (job) {
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit{};
+        limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limit, sizeof(limit));
+    }
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     si.dwFlags = STARTF_USESTDHANDLES;
@@ -168,34 +197,90 @@ ToolRun run_tool(const std::vector<std::string>& argv, const fs::path& log_path)
     std::vector<wchar_t> buf(cmd.begin(), cmd.end());
     buf.push_back(0);
     const BOOL ok = CreateProcessW(nullptr, buf.data(), nullptr, nullptr, TRUE,
-                                   CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr,
-                                   nullptr, &si, &pi);
+                                   CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS | CREATE_SUSPENDED,
+                                   nullptr, nullptr, &si, &pi);
     const DWORD start_error = ok ? 0 : GetLastError();
     CloseHandle(log);
-    if (!ok) return not_started(static_cast<long>(start_error), "CreateProcess");
-    WaitForSingleObject(pi.hProcess, INFINITE);
+    if (!ok) {
+        if (job) CloseHandle(job);
+        return not_started(static_cast<long>(start_error), "CreateProcess");
+    }
+    if (job && !AssignProcessToJobObject(job, pi.hProcess)) {
+        CloseHandle(job);
+        job = nullptr;   // without it the tool's own children can't be seen: never call it stuck
+    }
+    ResumeThread(pi.hThread);
+    ToolRun r;
+    constexpr DWORD kPollMs = 250;
+    const unsigned stall_polls = static_cast<unsigned>(stall_seconds()) * 1000u / kPollMs;
+    unsigned idle = 0;
+    long long cpu_mark = 0;
+    unsigned long long io_mark = 0;
+    bool killed = false;
+    while (WaitForSingleObject(pi.hProcess, kPollMs) == WAIT_TIMEOUT) {
+        if (g_cancelled) { killed = true; break; }
+        JOBOBJECT_BASIC_AND_IO_ACCOUNTING_INFORMATION a{};
+        if (!job || !QueryInformationJobObject(job, JobObjectBasicAndIoAccountingInformation, &a,
+                                               sizeof(a), nullptr))
+            continue;
+        const long long cpu = a.BasicInfo.TotalUserTime.QuadPart + a.BasicInfo.TotalKernelTime.QuadPart;
+        const unsigned long long io = a.IoInfo.ReadOperationCount + a.IoInfo.WriteOperationCount +
+                                      a.IoInfo.OtherOperationCount;
+        if (io != io_mark || cpu - cpu_mark >= 150000) {   // 15 ms, one tick of Windows' count
+            io_mark = io;
+            cpu_mark = cpu;
+            idle = 0;
+        } else if (++idle >= stall_polls) {
+            r.stalled = killed = true;
+            break;
+        }
+    }
+    if (killed) {
+        if (job) TerminateJobObject(job, 1);
+        else TerminateProcess(pi.hProcess, 1);
+        WaitForSingleObject(pi.hProcess, 10000);
+        // Its children too, so that nothing holds the work folder's files.
+        JOBOBJECT_BASIC_ACCOUNTING_INFORMATION left{};
+        for (int i = 0; job && i < 100; ++i) {
+            if (!QueryInformationJobObject(job, JobObjectBasicAccountingInformation, &left,
+                                           sizeof(left), nullptr) || left.ActiveProcesses == 0)
+                break;
+            Sleep(50);
+        }
+    }
     DWORD code = 1;
     GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
-    ToolRun r;
-    r.code = static_cast<int>(code);
+    if (job) CloseHandle(job);
+    r.code = killed ? -1 : static_cast<int>(code);
     return r;
 #else
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_addopen(&fa, 1, log_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
     posix_spawn_file_actions_adddup2(&fa, 1, 2);
+    // A process group of its own, so that a cancelled build can end the tool
+    // and the programs it started.
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
+    posix_spawnattr_setpgroup(&attr, 0);
     std::vector<char*> args;
     for (const auto& a : argv) args.push_back(const_cast<char*>(a.c_str()));
     args.push_back(nullptr);
     pid_t pid = 0;
-    const int rc = posix_spawn(&pid, args[0], &fa, nullptr, args.data(), environ);
+    const int rc = posix_spawn(&pid, args[0], &fa, &attr, args.data(), environ);
     posix_spawn_file_actions_destroy(&fa);
+    posix_spawnattr_destroy(&attr);
     if (rc != 0) return not_started(rc, "posix_spawn");
     int status = 0;
-    while (waitpid(pid, &status, 0) < 0) {
-        if (errno != EINTR) return not_started(errno, "waitpid");
+    for (;;) {
+        if (g_cancelled) kill(-pid, SIGKILL);
+        const pid_t got = waitpid(pid, &status, WNOHANG);
+        if (got == pid) break;
+        if (got < 0 && errno != EINTR) return not_started(errno, "waitpid");
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     ToolRun r;
     r.code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
@@ -240,6 +325,67 @@ void clear_kit_quarantine(const fs::path& kit) {
 #endif
 }
 
+// Zig 0.17.1 can lock itself up for good on Windows, waiting for its own cache,
+// when the files it compiles from are dated in the future. A zip keeps local
+// times without a time zone, so one packed east of the player arrives like
+// that, and a PC's clock can be wrong. Gives every such file a past date.
+// Returns how many needed it.
+int use_past_dates(const fs::path& folder) {
+    const auto now = fs::file_time_type::clock::now();
+    int changed = 0;
+    std::error_code ec, skip;
+    for (auto it = fs::recursive_directory_iterator(folder, ec);
+         !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        if (!it->is_regular_file(skip)) continue;
+        const auto date = fs::last_write_time(it->path(), skip);
+        if (skip || date <= now) continue;
+        fs::last_write_time(it->path(), now - std::chrono::hours(24), skip);
+        if (!skip) ++changed;
+    }
+    return changed;
+}
+
+// Held while a folder's modules are built, so that two copies of Hyperbolic
+// don't delete each other's work. The system lets go of it when the program
+// ends, however it ends; the empty file stays.
+class FolderLock {
+public:
+    enum class State { Held, Busy, Denied };
+    FolderLock() = default;
+    FolderLock(const FolderLock&) = delete;
+    FolderLock& operator=(const FolderLock&) = delete;
+#if defined(_WIN32)
+    ~FolderLock() { if (file_ != INVALID_HANDLE_VALUE) CloseHandle(file_); }
+    State take(const fs::path& path) {
+        if (file_ == INVALID_HANDLE_VALUE)
+            file_ = CreateFileW(path.wstring().c_str(), GENERIC_READ | GENERIC_WRITE,
+                                FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
+                                FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file_ == INVALID_HANDLE_VALUE) return State::Denied;
+        OVERLAPPED at{};
+        if (LockFileEx(file_, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &at))
+            return State::Held;
+        const DWORD e = GetLastError();
+        // (A drive that has no locks can't be guarded; build as before.)
+        return e == ERROR_LOCK_VIOLATION || e == ERROR_IO_PENDING ? State::Busy : State::Held;
+    }
+
+private:
+    HANDLE file_ = INVALID_HANDLE_VALUE;
+#else
+    ~FolderLock() { if (file_ >= 0) close(file_); }
+    State take(const fs::path& path) {
+        if (file_ < 0) file_ = open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+        if (file_ < 0) return State::Denied;
+        if (flock(file_, LOCK_EX | LOCK_NB) == 0) return State::Held;
+        return errno == EWOULDBLOCK || errno == EINTR ? State::Busy : State::Held;
+    }
+
+private:
+    int file_ = -1;
+#endif
+};
+
 // The last lines of a tool's output, for the error the player sees.
 std::string tail_lines(const fs::path& p, int count) {
     std::string text = trim(read_text(p));
@@ -262,25 +408,41 @@ std::string tail_lines(const fs::path& p, int count) {
 struct Refusal {
     bool refused = false;     // the system, not the compiler, stopped this: worth another try
     bool access = false;      // access was denied: security software, or permissions
+    bool policy = false;      // Smart App Control or another App Control policy: final
+    bool stalled = false;     // the tool got stuck and was ended
     bool start = true;        // a program could not start (false: a file could not be opened)
+    std::string program;      // the program that was stopped
     std::string detail;       // for build.log and the error text
 };
+
+#if defined(_WIN32)
+constexpr long kAppControlError = 4551;   // ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION
+#endif
 
 bool is_access_error(long e) {
 #if defined(_WIN32)
     // ACCESS_DENIED, VIRUS_INFECTED, ACCESS_DISABLED_BY_POLICY (AppLocker and
     // the like), SYSTEM_INTEGRITY_POLICY_VIOLATION (Smart App Control).
-    return e == 5 || e == 225 || e == 1260 || e == 4551;
+    return e == 5 || e == 225 || e == 1260 || e == kAppControlError;
 #else
     return e == EACCES || e == EPERM;
 #endif
 }
 
-Refusal find_refusal(const ToolRun& run, const fs::path& log) {
+Refusal find_refusal(const ToolRun& run, const fs::path& log, const std::string& program) {
     Refusal r;
+    r.program = program;
+    if (run.stalled) {
+        r.refused = r.stalled = true;
+        r.detail = "stopped responding: no processor time and no file access";
+        return r;
+    }
     if (run.os_error) {
         r.refused = true;
         r.access = is_access_error(run.os_error);
+#if defined(_WIN32)
+        r.policy = run.os_error == kAppControlError;
+#endif
         r.start = std::strcmp(run.step, "CreateFile") != 0;
         r.detail = std::string(run.step) + " error " + std::to_string(run.os_error);
         return r;
@@ -290,6 +452,11 @@ Refusal find_refusal(const ToolRun& run, const fs::path& log) {
     if (static_cast<unsigned>(run.code) == 0xC0000022u) {  // STATUS_ACCESS_DENIED while starting
         r.refused = r.access = true;
         r.detail = "exit code 0xC0000022";
+        return r;
+    }
+    if (static_cast<unsigned>(run.code) == 0xC0E90002u) {  // the same policy, while starting
+        r.refused = r.access = r.policy = true;
+        r.detail = "exit code 0xC0E90002";
         return r;
     }
 #endif
@@ -322,7 +489,9 @@ Refusal find_refusal(const ToolRun& run, const fs::path& log) {
 
 // How often and how gently to try again, for one module build. The waits grow
 // (1, 2, 4, 8 seconds) while nothing gets through and start over once something
-// does. Five refusals in a row, or a minute of waiting in all, end the build.
+// does. Five refusals in a row, or a minute of waiting in all, end the build. An
+// App Control policy doesn't change its mind, so that ends it at once. A tool
+// that got stuck has had its wait: it is tried again right away, twice.
 class Retry {
 public:
     // How many compilers to run at once: all, then a quarter, then one by one.
@@ -336,13 +505,23 @@ public:
         ++in_a_row_;
         log << "refused: " << what << ": " << why.detail << " (refusal " << refusals_ << ", "
             << in_a_row_ << " in a row)\n";
+        if (why.policy) {
+            log << "giving up: an App Control policy (Smart App Control) blocks it" << std::endl;
+            return false;
+        }
+        if (why.stalled) {
+            const bool more = ++stalls_ < kMaxStalls;
+            log << (more ? "trying again with an empty compiler cache" : "giving up") << std::endl;
+            return more;
+        }
         const int wait = 1 << (in_a_row_ - 1);
         if (in_a_row_ >= kMaxInARow || waited_ + wait > kMaxWaitSeconds) {
             log << "giving up after waiting " << waited_ << " s in all" << std::endl;
             return false;
         }
         log << "trying again in " << wait << " s" << std::endl;
-        std::this_thread::sleep_for(std::chrono::seconds(wait));
+        for (int i = 0; i < wait * 10 && !g_cancelled; ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
         waited_ += wait;
         return true;
     }
@@ -350,23 +529,40 @@ public:
 private:
     static constexpr int kMaxInARow = 5;
     static constexpr int kMaxWaitSeconds = 60;
+    static constexpr int kMaxStalls = 3;
+    int stalls_ = 0;
     int refusals_ = 0;
     int in_a_row_ = 0;
     int waited_ = 0;
 };
 
-// What the player reads when the compiler stays blocked. Launchers may cut a
-// long message, so what happened and the folder come first.
-std::string blocked_text(const std::string& folder) {
+// What the player reads when a part of the build stays blocked. Launchers may
+// cut a long message, so what happened and the folder come first.
+std::string blocked_text(const std::string& program, const std::string& folder) {
 #if defined(_WIN32)
-    const char* what = hb_text("Windows or security software stopped Hyperbolic's compiler (zig.exe). "
-                               "Look for it in your security software's history and allow this folder:");
+    const char* who = hb_text("Windows or security software stopped a program Hyperbolic builds games with:");
+    const char* what = hb_text("Look for it in your security software's history and allow this folder:");
 #else
-    const char* what = hb_text("Your system or security software stopped Hyperbolic's compiler (zig). "
-                               "Check that programs may run from this folder:");
+    const char* who = hb_text("Your system or security software stopped a program Hyperbolic builds games with:");
+    const char* what = hb_text("Check that programs may run from this folder:");
 #endif
-    return std::string(what) + " " + folder + "\n" +
+    return std::string(who) + " " + program + ". " + what + " " + folder + "\n" +
            hb_text("Then build the game again. If it still fails, send native/build.log with a bug report.");
+}
+
+// The same for files: a read-only folder and one that security software
+// protects look alike from here.
+std::string files_text(const std::string& folder) {
+    return std::string(hb_text("Hyperbolic isn't allowed to use files in this folder:")) + " " + folder + "\n" +
+           hb_text("The folder may be read-only, or security software may be protecting it. Allow "
+                   "Hyperbolic to write there, or move Hyperbolic to a folder where it can.");
+}
+
+std::string stalled_text(const std::string& program) {
+    return program + " " +
+           hb_text("stopped responding while building the game, three times in a row. Restart the "
+                   "computer and build the game again. If it still fails, send native/build.log with "
+                   "a bug report.");
 }
 
 }  // namespace
@@ -381,6 +577,15 @@ HbBuildPaths hb_build_paths(const std::string& exe_dir, const std::string& game_
     p.out_dir = path_string(fs::u8path(exe_dir) / "native");
     p.config = path_string(fs::u8path(exe_dir) / "games" / game_id / "game.toml");
     return p;
+}
+
+void hb_cancel_build() { g_cancelled = true; }
+
+std::string hb_app_control_text(const std::string& file) {
+    return file + " " +
+           hb_text("was blocked by Windows (Smart App Control, or another App Control policy). Hyperbolic "
+                   "needs it to make the game on your PC, so the game can't be played on this PC while "
+                   "that protection is on.");
 }
 
 bool hb_build_kit_present(const HbBuildPaths& paths) {
@@ -439,12 +644,31 @@ bool build_module(const HbBuildPaths& paths, HbModule which, const std::string& 
         err = hb_text("Hyperbolic's game kit is missing; reinstall Hyperbolic.");
         return false;
     }
-    clear_kit_quarantine(kit);
     fs::create_directories(out, ec);
+    FolderLock lock;
+    for (bool told = false;; told = true) {
+        const FolderLock::State state = lock.take(out / "build.lock");
+        if (state == FolderLock::State::Held) break;
+        if (state == FolderLock::State::Denied) {
+            err = files_text(paths.out_dir);
+            return false;
+        }
+        if (g_cancelled) { err.clear(); return false; }
+        if (!told) report(0.0f, "Another copy of Hyperbolic is building a game; waiting for it");
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+    // The other copy may have built this very module.
+    if (!selftest && hb_module_current(paths, which, sha1)) {
+        report(1.0f, "Done");
+        return true;
+    }
+    clear_kit_quarantine(kit);
     fs::remove_all(work, ec);
     fs::create_directories(gen, ec);
-    if (ec) {
-        err = "could not create " + path_string(gen) + ": " + ec.message();
+    // Tried before anything runs: no retry makes a read-only folder writable.
+    if (ec || !(std::ofstream(work / "write-test") << "ok" << std::flush)) {
+        fs::remove_all(work, ec);
+        err = files_text(paths.out_dir);
         return false;
     }
     std::ofstream log(log_path, std::ios::app);
@@ -454,22 +678,47 @@ bool build_module(const HbBuildPaths& paths, HbModule which, const std::string& 
     // when the build ends.
     set_env("ZIG_GLOBAL_CACHE_DIR", path_string(out / "zig-cache"));
     set_env("ZIG_LOCAL_CACHE_DIR", path_string(work / "zig-local"));
+    if (const int n = use_past_dates(kit) + use_past_dates(out / "zig-cache"))
+        log << n << " files were dated in the future; gave them a past date" << std::endl;
 
     // 1. Recompile the ROM or BIOS into C++.
     const unsigned cores = std::max(1u, std::thread::hardware_concurrency());
     Retry retry;
     // Ends a build the system would not let run.
     auto refused = [&](const char* english, const std::string& what, const Refusal& why) {
-        // (A kit that went missing part-way was quarantined.)
-        if (why.access || !hb_build_kit_present(paths)) {
+        const bool present = hb_build_kit_present(paths);
+        if (g_cancelled) {
+            err.clear();
+        } else if (why.stalled) {
+            err = stalled_text(why.program);
+        } else if (present && why.access && !why.start) {
+            err = files_text(paths.out_dir);
+        } else if (why.access || !present) {
+            // (A kit that went missing part-way was quarantined.)
             if (blocked) *blocked = true;
-            err = blocked_text(why.start ? paths.kit_dir : paths.out_dir);
+            err = why.policy ? hb_app_control_text(why.program) : blocked_text(why.program, paths.kit_dir);
         } else {
             err = std::string(hb_text(english)) + ": " + what + ": " + why.detail;
         }
         fs::remove_all(work, ec);
         return false;
     };
+    auto cancelled = [&]() {
+        if (!g_cancelled) return false;
+        log << "cancelled: the build window was closed" << std::endl;
+        err.clear();
+        fs::remove_all(work, ec);
+        return true;
+    };
+    auto again = [&](const std::string& what, const Refusal& why) {
+        // A stuck compiler can leave its cache half written.
+        if (why.stalled) {
+            fs::remove_all(out / "zig-cache", ec);
+            fs::remove_all(work / "zig-local", ec);
+        }
+        return retry.again(log, what, why);
+    };
+    const std::string recompiler = std::string("gba_recompile") + kExe, zig_name = std::string("zig") + kExe;
     if (selftest) {
         std::ofstream(gen / "selftest.cpp", std::ios::binary) << kSelfTestSource;
     } else {
@@ -492,10 +741,11 @@ bool build_module(const HbBuildPaths& paths, HbModule which, const std::string& 
     for (;;) {
         const ToolRun run = run_tool(recompile, recompile_log);
         rc = run.code;
+        if (cancelled()) return false;
         // Its output can't be trusted to name a refusal the way zig's does.
-        if (!run.os_error) break;
-        const Refusal why = find_refusal(run, recompile_log);
-        if (!retry.again(log, "gba_recompile", why))
+        if (!run.os_error && !run.stalled) break;
+        const Refusal why = find_refusal(run, recompile_log, recompiler);
+        if (!again("gba_recompile", why))
             return refused("Recompiling failed", "gba_recompile", why);
     }
     retry.progressed();
@@ -575,7 +825,7 @@ bool build_module(const HbBuildPaths& paths, HbModule which, const std::string& 
         std::string why_source;
         auto worker = [&]() {
             for (;;) {
-                if (failed || stopped) return;
+                if (failed || stopped || g_cancelled) return;
                 const size_t at = next.fetch_add(1);
                 if (at >= pending.size()) return;
                 const Job& j = jobs[pending[at]];
@@ -590,7 +840,8 @@ bool build_module(const HbBuildPaths& paths, HbModule which, const std::string& 
                 // can hold the last one open.
                 const fs::path jlog = work / (j.source.stem().string() + "." + std::to_string(round) + ".log");
                 const ToolRun run = run_tool(argv, jlog);
-                const Refusal refusal = find_refusal(run, jlog);
+                if (g_cancelled) return;
+                const Refusal refusal = find_refusal(run, jlog, zig_name);
                 std::lock_guard<std::mutex> lock(mutex);
                 append_file(log, jlog, j.source.filename().string());
                 if (refusal.refused) {
@@ -620,6 +871,7 @@ bool build_module(const HbBuildPaths& paths, HbModule which, const std::string& 
         std::vector<std::thread> threads;
         for (unsigned t = 0; t < parallel; ++t) threads.emplace_back(worker);
         for (auto& t : threads) t.join();
+        if (cancelled()) return false;
         if (failed) {
             err = std::string(hb_text("Compiling failed")) + ": " + first_error;
             fs::remove_all(work, ec);
@@ -628,7 +880,7 @@ bool build_module(const HbBuildPaths& paths, HbModule which, const std::string& 
         if (any_done) retry.progressed();
         for (size_t at = next; at < pending.size(); ++at) left.push_back(pending[at]);
         pending = left;
-        if (!pending.empty() && !retry.again(log, why_source, why))
+        if (!pending.empty() && !again(why_source, why))
             return refused("Compiling failed", why_source, why);
     }
     retry.progressed();
@@ -653,10 +905,11 @@ bool build_module(const HbBuildPaths& paths, HbModule which, const std::string& 
         // Zig keeps what it finished in its cache, so each try has less to do.
         const ToolRun run = run_tool(link, link_log);
         link_rc = run.code;
+        if (cancelled()) return false;
         append_file(log, link_log, "link");
-        const Refusal why = find_refusal(run, link_log);
+        const Refusal why = find_refusal(run, link_log, zig_name);
         if (!why.refused) break;
-        if (!retry.again(log, "link", why)) return refused("Linking failed", "link", why);
+        if (!again("link", why)) return refused("Linking failed", "link", why);
     }
     if (link_rc != 0 || !fs::exists(temp, ec)) {
         err = std::string(hb_text("Linking failed")) + ": " + tail_lines(link_log, 3);
@@ -700,6 +953,10 @@ std::string hb_kit_selftest(const HbBuildPaths& paths, std::string* error) {
     p.game_id = "selftest";
     p.out_dir = path_string(fs::u8path(paths.out_dir) / "selftest");
     std::error_code ec;
+    fs::create_directories(fs::u8path(paths.out_dir), ec);
+    FolderLock lock;   // this folder is wiped, so a second self-test waits outside it
+    while (lock.take(fs::u8path(paths.out_dir) / "selftest.lock") == FolderLock::State::Busy)
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
     fs::remove_all(fs::u8path(p.out_dir), ec);
     if (!build_module(p, HbModule::Cart, std::string(), "selftest", nullptr, error, true, nullptr))
         return {};

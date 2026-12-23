@@ -267,6 +267,14 @@ int prepare_native_code(const char* rom_path, const char* rom_sha1, const char* 
                                      gbarecomp::GameModuleKind::Cart, rom_sha1, &error) ||
         !gbarecomp::load_game_module(hb_module_path(paths, HbModule::Bios),
                                      gbarecomp::GameModuleKind::Bios, bios_sha1, &error)) {
+        // A module is a new, unsigned library: Smart App Control can refuse that too.
+        if (error.find("(error 4551)") != std::string::npos) {
+            std::fprintf(stderr, "[hyperbolic] %s (exit %d)\n", error.c_str(), kExitBuildBlocked);
+            const bool cart = error.find("-cart") != std::string::npos;
+            report_blocker("Hyperbolic", hb_app_control_text(cart ? game.id + std::string("-cart.dll") : "gba-bios.dll"),
+                           !helper && ctx->windowed);
+            return kExitBuildBlocked;
+        }
         std::fprintf(stderr, "[hyperbolic] %s (exit %d)\n", error.c_str(), kExitBuildFailed);
         return kExitBuildFailed;
     }

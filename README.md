@@ -67,6 +67,14 @@ it on a Mac; the game page's *Game folder* button opens it): all three games nee
 game with `Hyperbolic.exe --game <your ROM>` (or `Hyperbolic-<version>-linux-x86_64.AppImage --game <your ROM>`, or on a Mac
 `Hyperbolic.app/Contents/MacOS/Hyperbolic --game <your ROM>`).
 
+## On Windows
+
+Download **Hyperbolic-&lt;version&gt;-windows-x64.zip** from the [releases](https://github.com/devall96/Hyperbolic/releases),
+unzip it into a folder you can write to (not Program Files) and run `Hyperbolic.exe`. The download isn't signed, so
+Windows may warn about it: if you see *Windows protected your PC*, choose *More info*, then *Run anyway*, if you trust
+it. **Smart App Control** in Windows 11 refuses unsigned programs it doesn't know, and that includes the game Hyperbolic
+builds on your PC, so Hyperbolic can't be played while it is on.
+
 ## On Linux and the Steam Deck
 
 Download **Hyperbolic-<version>-linux-x86_64.AppImage** from the [releases](https://github.com/devall96/Hyperbolic/releases),
@@ -75,7 +83,8 @@ your `.gba` files on the window, as on Windows. It needs a 64-bit distro with gl
 Debian 10, Fedora 29, any SteamOS 3 and later) and OpenGL. Hyperbolic runs from `~/.local/share/Hyperbolic`
 (or `$HYPERBOLIC_HOME`), where your saves, settings and the games built from your ROMs live; an empty
 `portable.txt` next to the AppImage keeps everything in a `Hyperbolic-data` folder beside it instead. On a Steam
-Deck, add the AppImage to Steam (*Add a Non-Steam Game*) to play it in Game Mode.
+Deck, add the AppImage to Steam (*Add a Non-Steam Game*) to play it in Game Mode. Nobody has tried Hyperbolic on a
+real Steam Deck yet, so please tell us how it goes.
 
 ## On a Mac
 
@@ -137,7 +146,7 @@ troubleshooting.
 ## Building it
 
 Hyperbolic builds without any ROM. On Windows with [MSYS2](https://www.msys2.org) MINGW64
-(`mingw-w64-x86_64-toolchain cmake ninja SDL2`) and Python 3:
+(`mingw-w64-x86_64-toolchain cmake ninja sdl2-compat`) and Python 3:
 
 ```powershell
 git clone --recurse-submodules <this repository>
@@ -153,8 +162,9 @@ build\Hyperbolic.exe
 game kit needs. `Hyperbolic.exe --kit-selftest` checks the kit without a ROM, `--list-games` prints the supported
 ROMs, `--play buu` (or `log`, `log2`) starts one game, and `--game <rom>` starts straight into the game a ROM
 belongs to. `python tools\smoke_run.py --rom <rom>` runs a game with scripted button presses and saves a contact
-sheet of what it showed. With `-DHYPERBOLIC_BUILD_TESTS=ON`, `ctest --test-dir build -R game_build` checks what the on-PC build does
-when the system refuses to start the compiler (no ROM needed).
+sheet of what it showed. With `-DHYPERBOLIC_BUILD_TESTS=ON`, `ctest --test-dir build -R game_build` checks the on-PC build
+with a stand-in compiler (no ROM needed): refused, stuck or failing compilers, two copies at once, files dated in the
+future and a folder that can't be written to. `scripts/check.sh` runs every check that needs no full build.
 
 On Linux (`build-essential cmake ninja-build python3 libsdl2-dev libgl-dev zlib1g-dev`, or your distro's
 equivalents):

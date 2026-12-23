@@ -158,8 +158,9 @@ bool hb_run_build_screen(const std::function<bool(const HbProgress&, std::string
             }
         }
         if (shared.finished && shared.ok && !closed) break;
+        if (closed) hb_cancel_build();
         if (closed && shared.finished) break;
-        if (closed) SDL_HideWindow(window);  // the compiler finishes in the background
+        if (closed) SDL_HideWindow(window);  // until the compilers have ended
 
         float fraction;
         std::string text, err;

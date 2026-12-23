@@ -12,6 +12,10 @@ needs no Apple SDK: Zig carries the libSystem stub and the Darwin headers.
     python tools/zig_toolchain.py --platform linux --dest out/zig-linux [--archive zig.tar.xz]
     python tools/zig_toolchain.py --platform macos --dest out/zig-macos
 
+    python tools/zig_toolchain.py --platform windows --dest out/zig-windows --check
+
+--check hashes an existing tree (a CI cache) and fetches it anew when any file
+differs from the pinned release (TREES).
 --archive uses an already downloaded release (checked against the same hash).
 Zig is MIT-licensed; its LICENSE and the licences of the parts it carries
 (LLVM/clang, mingw-w64, glibc headers, libc++ headers) stay in the tree.
@@ -35,6 +39,12 @@ RELEASES = {
               "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a"),
     "macos": ("zig-aarch64-macos-%s.tar.xz" % VERSION,
               "75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d"),
+}
+# tree() of each trimmed release, for --check.
+TREES = {
+    "windows": "4abdffadce3f3d6727f89594958c0659aecf8734c10b65f0e2ce2aa2c409d48c",
+    "linux": "fef83b52fd8f78bd92ab9a1f5f21a40fe3ca5c4fa6af227ec8b4c6d5bbbff6f8",
+    "macos": "782e68a8571a32139fb7f91be8173b27a7f24bdfa171deda2c0e343d2d48d47b",
 }
 URL = "https://ziglang.org/download/%s/%s"
 
@@ -119,12 +129,31 @@ def trim(platform, src, dest):
                 copy_entry(lib_src, lib_dst, rel)
 
 
+def tree(folder):
+    """One hash over every file's name and content (VERSION is ours, not Zig's)."""
+    lines = []
+    for d, _, files in os.walk(folder):
+        for f in files:
+            path = os.path.join(d, f)
+            rel = os.path.relpath(path, folder).replace(os.sep, "/")
+            if rel != "VERSION":
+                with open(path, "rb") as h:
+                    lines.append("%s  %s\n" % (sha256(h.read()), rel))
+    return sha256("".join(sorted(lines)).encode("utf-8"))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--platform", choices=sorted(RELEASES), required=True)
     ap.add_argument("--dest", required=True)
     ap.add_argument("--archive", help="an already downloaded release archive")
+    ap.add_argument("--check", action="store_true", help="keep an existing --dest if it matches the release")
     args = ap.parse_args()
+    if args.check and os.path.isdir(args.dest):
+        if tree(args.dest) == TREES[args.platform]:
+            print("%s: matches the pinned zig %s" % (args.dest, VERSION))
+            return
+        print("%s: does not match the pinned zig %s, fetching it anew" % (args.dest, VERSION))
     name, data = fetch(args.platform, args.archive)
     with tempfile.TemporaryDirectory() as tmp:
         src = extract(name, data, tmp)

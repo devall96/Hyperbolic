@@ -187,6 +187,16 @@ fi
 [[ -n "${HYPERBOLIC_BIOS:-}" && -f "${HYPERBOLIC_BIOS}" ]] && audit+=(--bios "$HYPERBOLIC_BIOS")
 "${audit[@]}"
 
+# Files dated in the future can lock up Zig 0.17.1 (src/game_build.cpp,
+# use_past_dates): two days before the commit is in the past in every time zone.
+python3 - "$appdir" "$(git -C "$root" log -1 --format=%ct)" <<'PY'
+import os, sys
+when = int(sys.argv[2]) - 2 * 86400
+for folder, _, files in os.walk(sys.argv[1]):
+    for name in files:
+        os.utime(os.path.join(folder, name), (when, when), follow_symlinks=False)
+PY
+
 # ---- AppImage, sums, build info --------------------------------------------------
 image="$out/$name.AppImage"
 rm -f "$image"

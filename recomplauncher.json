@@ -268,7 +268,7 @@
     "25": "Hyperbolic couldn't build the game from your ROM. Open the game folder (the Game folder button) and send native/build.log with a bug report.",
     "26": "Part of Hyperbolic is missing (the gamekit folder). Reinstall Hyperbolic.",
     "27": "Hyperbolic was closed while it was building the game. Press Play to finish it.",
-    "28": "Windows or security software stopped Hyperbolic's compiler, so the game couldn't be built. Open the game folder (the Game folder button), look for zig.exe in your security software's history and allow the gamekit folder, then press Play again. If it still fails, send native/build.log with a bug report."
+    "28": "Windows or security software blocked a program Hyperbolic builds games with. If it was Smart App Control in Windows 11, the game can't be played on this PC while that is on. Otherwise open the game folder (the Game folder button), look in your security software's history, allow the gamekit folder and press Play again. native/build.log says what was blocked."
   },
   "settings": [
     {
