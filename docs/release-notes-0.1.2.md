@@ -7,7 +7,7 @@
 > **Mac (Apple Silicon, macOS 15 or newer):** [**hyperbolic-0.1.2-macos-arm64.zip**](https://github.com/devall96/Hyperbolic/releases/download/v0.1.2/hyperbolic-0.1.2-macos-arm64.zip). Open it and move `Hyperbolic.app` to Applications. It isn't notarized by Apple, so the first time choose *Open Anyway* in *System Settings → Privacy & Security* ([Mac guide](https://github.com/devall96/Hyperbolic/blob/main/docs/macos.md)).
 > With **[RecompLauncher](https://recomplauncher.com)** or **[Quiver](https://quiverlauncher.com)**, update Hyperbolic there.
 
-**A fix release: all three games had scenes where the program could close by itself, and the ones we know of are fixed. Also, "Compiling failed" while a game is being built is handled better.** Thank you to the players who reported them.
+**A fix release: all three games had scenes where the program could close by itself, and the ones we know of are fixed. Also, "Compiling failed" while a game is being built is handled better, and the menu and widescreen have the right size on Retina Macs.** Thank you to the players who reported them.
 
 ### 🔧 What's fixed
 - **Scenes that wait for you no longer close the program.** Some scenes ran in a slow fallback mode that ended the program after a set amount of work, about half a minute of game time. If you pressed on quickly you got through; if you took your time, it could close. These are the scenes we know of, and they now run as normal game code:
@@ -20,6 +20,7 @@
 - **Smart App Control is named when it is the reason.** Then Hyperbolic stops at once instead of trying again (see the known limits).
 - **A folder Hyperbolic can't write to and a full disk get their own messages,** instead of a failed build.
 - **The build no longer gets stuck on files dated in the future.** On Windows that could happen if the PC's clock was wrong, or, in some time zones, within hours of a release.
+- **On Macs with a Retina screen, the in-game menu and widescreen fill the window.** The menu was drawn at a quarter of its size in the top left corner, with its left edge cut off, and with widescreen on the game filled only a quarter of the window. Both were already wrong in 0.1.1.
 - **Two copies of Hyperbolic no longer get in each other's way** while a game is being built: the second waits for the first. On Linux the same goes for starting the AppImage twice at once.
 - **Closing the window while a game is being built stops the compiler too.** The next start builds the game from there.
 - **`native/build.log` says more:** which part was refused, the system's error code, and each new try. If a build still fails, please send that file with your report.
