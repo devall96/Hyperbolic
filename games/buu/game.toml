@@ -7207,3 +7207,18 @@ note = "Buu's Fury warp sweep miss, verified entry (start after terminator/liter
 addr = 0x08051314
 mode = "thumb"
 note = "Buu's Fury warp sweep miss, verified entry (host of 1 observed interior resume point(s), 1 post-BL)"
+
+# Hyperbolic: callbacks that sleep. The game calls these through pointers in its
+# data tables, so discovery never saw them. 0x0800424E plays a scene when a boss
+# or trigger is finished; the end of the first half of Goku against Majin
+# Vegeta (Rocky Canyon) runs through it and stopped the program.
+
+[[extra_func]]
+addr = 0x0800421E
+mode = "thumb"
+note = "Hyperbolic: script callback, reached only through data pointers (140 references); runs the bytecode interpreter, which can play a scene"
+
+[[extra_func]]
+addr = 0x0800424E
+mode = "thumb"
+note = "Hyperbolic: callback reached only through data pointers (86 references); it returns when the cutscene or wait it runs is over, so a miss kept the whole scene on the interpreter"

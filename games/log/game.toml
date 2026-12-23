@@ -1210,3 +1210,26 @@ note = "alias-only recheck miss, verified entry (push-lr prologue)"
 addr = 0x08001C04
 mode = "thumb"
 note = "alias-only recheck miss, verified entry (push-lr prologue)"
+
+# Hyperbolic: callbacks that sleep. The game calls these through pointers in its
+# data tables, so discovery never saw them. Same kind as 0x0800424E in Buu's Fury.
+
+[[extra_func]]
+addr = 0x080064CA
+mode = "thumb"
+note = "Hyperbolic: callback reached only through data pointers (1 reference); it returns when the cutscene or wait it runs is over, so a miss kept the whole scene on the interpreter"
+
+[[extra_func]]
+addr = 0x0800CB24
+mode = "thumb"
+note = "Hyperbolic: callback reached only through data pointers (16 references); it returns when the cutscene or wait it runs is over, so a miss kept the whole scene on the interpreter"
+
+[[extra_func]]
+addr = 0x0800DC8A
+mode = "thumb"
+note = "Hyperbolic: callback reached only through data pointers (3 references); it returns when the cutscene or wait it runs is over, so a miss kept the whole scene on the interpreter"
+
+[[extra_func]]
+addr = 0x0800DF14
+mode = "thumb"
+note = "Hyperbolic: callback reached only through data pointers (1 reference); it returns when the cutscene or wait it runs is over, so a miss kept the whole scene on the interpreter"
