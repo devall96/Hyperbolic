@@ -3,7 +3,7 @@
 // ROM, no Zig. This one program is the test and, copied into the kit under
 // their names, the pretend zig and gba_recompile.
 //
-//   cmake -DHYPERBOLIC_BUILD_TESTS=ON ... && ctest      or by hand:
+//   cmake -DHYPERBOLIC_BUILD_TESTS=ON ... && ctest -R game_build      or by hand:
 //   g++ -std=c++20 -pthread -Isrc tests/game_build_test.cpp src/game_build.cpp -o out/game_build_test
 //   out/game_build_test
 //
