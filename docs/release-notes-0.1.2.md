@@ -48,6 +48,7 @@ The Linux windows were on a virtual screen, not a real one. All three games also
 - **Smart App Control (Windows 11) blocks Hyperbolic while it is on.** It refuses unsigned programs it doesn't know, and that includes the game Hyperbolic builds on your PC. On our test PC 0.1.1 didn't start at all with it on; a test build of this version opened, but couldn't build a game.
 - **Steam Deck: not tested.** The AppImage is made to run there, but nobody has played Hyperbolic on one yet.
 - **In the smallest window (scale 1) the in-game menu shows no settings,** only the tabs. Make the window bigger by dragging its corner, or press Esc, Down, Right: that raises the window scale even though you cannot see the row.
+- **Coming straight from 0.1.0: buttons or directions you had cleared are set again once,** at the first start. Clear them again on Hyperbolic's settings page, under **Configure** for the controller (in RecompLauncher, turn on *Controls page before play* to get there); after that they stay cleared. If you have already used 0.1.1, this doesn't happen again.
 - The same as 0.1.1: apart from the fight above, only the opening of each game has been run, widescreen has open reports upstream, and a controller can need one click on the window before it responds.
 
 > [!IMPORTANT]
