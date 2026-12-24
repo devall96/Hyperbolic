@@ -40,7 +40,7 @@ BIOS.
 > **Made with AI.** Hyperbolic's own code, its changes to gbarecomp and recomp-ui, its art and this page were
 > written by Claude, Anthropic's AI, through Claude Code. The icon's artwork was generated with Google's Gemini to
 > devall96's brief (`art/icon/source`). A human, [devall96](https://github.com/devall96), directs
-> it and tests the builds, but no human reviews the code line by line. If you don't want to run code written that
+> it and plays every build, but no human reviews the code line by line. If you don't want to run code written that
 > way, don't run this.
 
 > [!WARNING]
@@ -52,9 +52,9 @@ BIOS.
 > MacBook Air (M4), about 7 minutes each. No controller is confirmed on a Mac yet, and nobody has played it on a Steam Deck.
 >
 > **Believe it or not, I made this so I could play it!** That's the reason behind nearly all of my projects: I want to
-> play these games myself, in a nicer way than I could before. Between the holidays and dental work, the playing part
-> has just had to wait a little. After the holidays, a few other testers and I plan to play all three by hand, from
-> start to finish. (devall96)
+> play these games myself, in a nicer way than I could before. I play every build, but between the holidays and dental
+> work, playing them all the way through has had to wait a little. After the holidays, a few other testers and I plan to
+> play all three by hand, from start to finish. (devall96)
 
 > [!NOTE]
 > **Not official.** Hyperbolic is a fan project. It isn't made by, affiliated with or endorsed by the games' owners
