@@ -33,21 +33,6 @@
 
 **Each game builds itself again once** the first time you start it after this update. Your saves and settings stay, with one exception for some folder names on Windows (see the known limits).
 
-### How it was tested
-**The Buu's Fury fight:** with 0.1.1 on a Mac, in a normal window at normal speed and with a press of A every two seconds, the program closed about a minute into the scenes. With quick presses it got through. In scripted runs on Linux, without a visible window, 0.1.1 closed there too. With this version's code the same runs go on through both halves and the scenes between and after them, also when those scenes are kept in the fallback mode on purpose. All of this used a prepared save state and scripted presses, not a normal playthrough, and the player who reported it sent no log, so please tell us if it still closes for you.
-
-**The Mathbook:** with the message left open, 0.1.1 closed after 37 seconds, on a Mac and on Linux, in a window at normal speed. Without the wait it didn't close. On Linux, this version was still running after more than two minutes with the message open, and went on normally after it. This too started from a prepared save state just before the book.
-
-**The Flying Nimbus:** with the picture left on screen, 0.1.1 closed after about half a minute, on a Mac and on Linux, in a window at normal speed. On the Mac, with a press of A about every three seconds, it didn't close. On Linux, this version was still running after more than two minutes with the picture on screen, and went on normally after it. This too started from a prepared save state, with scripted presses.
-
-The Linux windows were on a virtual screen, not a real one. All three games also ran for 9,000 frames on Linux, without a visible window.
-
-**The in-game menu:** a script clicked through every row of the menu, with the mouse still and moving, on Linux (X11 and Wayland, normal and enlarged display), on a Windows 11 PC and on a Mac with a Retina screen. Clicks made during play, holding the button while the menu closes, and changing the window size were checked on all three. In the same checks 0.1.1 lost clicks and left the picture at the wrong size, and on Linux and Windows it also loaded a state or saved over one. Nobody has tried this version with a real controller yet.
-
-**Speed:** on a Linux PC, one minute of each game ran at the full 59.7 frames per second, three times each, with no frame longer than 17.1 ms after the start. 0.1.1 did the same. All three games also ran side by side for 30 minutes of scripted play on Linux, mostly in their early areas, with states saved and loaded. None crashed, and each used 198 to 218 MB of memory after one minute and 238 to 247 MB at the end.
-
-**The build fix:** We don't have the PC where this happened, so we can't promise this cures it there: what refused the compiler (security software is our best guess) isn't known. On Linux: a stand-in compiler that is refused three times and then allowed, one that is always refused, and one with a real compile error; and The Legacy of Goku built from its ROM with the real compiler, normally, with the compiler refused for moments during the build, and with it refused throughout. The build test also passed on GitHub's Windows machine. On our Windows PC and on the Mac, all three games were built from their ROMs, the update from 0.1.1 kept the saves byte for byte, and going back to 0.1.1 worked too.
-
 ### Known limits
 - **Windows may warn about this download or block it,** because it isn't signed. If you see *Windows protected your PC*, choose *More info*, then *Run anyway*, if you trust this download.
 - **Smart App Control (Windows 11) blocks Hyperbolic while it is on.** It refuses unsigned programs it doesn't know, and that includes the game Hyperbolic builds on your PC. On our test PC 0.1.1 didn't start at all with it on; a test build of this version opened, but couldn't build a game.
@@ -57,7 +42,12 @@ The Linux windows were on a virtual screen, not a real one. All three games also
 - **If Hyperbolic closes at start because it can't read a ROM or BIOS path it remembered,** delete `rom_log.cfg`, `rom_log2.cfg`, `rom_buu.cfg` or `bios.cfg` next to `Hyperbolic.exe` and choose the file again. We only know this from a file we damaged on purpose.
 - **Coming straight from 0.1.0: controller buttons or directions you had cleared are set again once,** at the first start. Clear them again on Hyperbolic's settings page, under **Configure** for the controller (in RecompLauncher, turn on *Controls page before play* to get there); after that they stay cleared. If you have already used 0.1.1, this doesn't happen again.
 - **On Linux with X11, choosing *Fullscreen* in the menu with a controller can leave the marking stuck on *Window scale*.** Use the mouse there: a click on *Fullscreen* goes back to the window. 0.1.1 does the same.
-- The same as 0.1.1: apart from the fight above, only the opening of each game has been run, widescreen has open reports upstream, and a controller can need one click on the window before it responds.
+- The same as 0.1.1: apart from the scenes above, only the opening and the first areas of each game have been run, widescreen has open reports upstream, and a controller can need one click on the window before it responds.
+
+> [!NOTE]
+> **It's been tested, but if you run into any issues, please [report them](https://github.com/devall96/Hyperbolic/issues) and I'll look into it.**
+>
+> I'm very crunched for time right now with the holidays and dental work, but I'm still here maintaining all I can! The recomp scene changes and evolves so fast, and I'm just one person doing my best to keep up lol
 
 > [!IMPORTANT]
 > **Made with AI.** Written by Claude (Anthropic) through Claude Code, directed and tested by [devall96](https://github.com/devall96). Bring your own ROMs and BIOS: no game files, and no code or data from any game, are included. Not affiliated with the games' owners or publishers, or with Nintendo. Non-commercial use only (gbarecomp is PolyForm Noncommercial 1.0.0).
