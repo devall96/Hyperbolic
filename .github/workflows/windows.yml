@@ -138,6 +138,14 @@ jobs:
               }
           }
 
+      - name: Check it in folders with other letters
+        # Umlaut, accent, Polish, Japanese and a space, with a made-up file for the ROM.
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests\windows_paths.ps1 `
+              -Zip "out\release\Hyperbolic-${{ steps.ver.outputs.version }}-windows-x64.zip" `
+              -Work (Join-Path $env:RUNNER_TEMP 'paths')
+          exit $LASTEXITCODE
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: Hyperbolic-${{ steps.ver.outputs.version }}-windows-x64

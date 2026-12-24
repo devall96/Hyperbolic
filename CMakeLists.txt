@@ -75,9 +75,9 @@ endif()
 if(WIN32)
     enable_language(RC)
     file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/recomp-ui/windows/recomp_utf8.manifest" HYPERBOLIC_UTF8_MANIFEST)
-    file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/gba_recompile_utf8.rc"
+    file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/utf8_manifest.rc"
          CONTENT "1 24 \"@HYPERBOLIC_UTF8_MANIFEST@\"\n" @ONLY)
-    target_sources(gba_recompile PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/gba_recompile_utf8.rc")
+    target_sources(gba_recompile PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/utf8_manifest.rc")
 endif()
 
 # The game kit next to the program (tools/make_gamekit.py): the recompiler, the
@@ -182,10 +182,14 @@ if(EXISTS "${HYPERBOLIC_PRELOADED_MODS}/packages")
         COMMENT "Staging the preloaded mod catalog")
 endif()
 
-# Hyperbolic's own icon (original art, art/icon/make_icon.py).
+# Hyperbolic's own icon (original art, art/icon/make_icon.py), and the UTF-8 code
+# page (Windows 10 1903 or newer). recomp-ui adds that manifest to programs only,
+# and here it gets a library (game_launcher_ui). Without it a folder named with an
+# umlaut or an accent ends a game at its start (tests/windows_paths.ps1).
 if(WIN32)
     enable_language(RC)
-    target_sources(Hyperbolic PRIVATE src/hyperbolic.rc)
+    target_sources(Hyperbolic PRIVATE src/hyperbolic.rc
+        "${CMAKE_CURRENT_BINARY_DIR}/utf8_manifest.rc")
     set_property(SOURCE src/hyperbolic.rc APPEND PROPERTY OBJECT_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/art/icon/hyperbolic.ico")
 endif()
