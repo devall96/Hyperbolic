@@ -44,12 +44,17 @@ BIOS.
 > way, don't run this.
 
 > [!WARNING]
-> **Early.** All three games start and reach play, but only each game's opening minutes have been run, mostly by
-> scripted tests on one Windows 11 PC. None has been played through on Hyperbolic. Saves, save states and
-> controllers are built in and barely tested. The Linux and Steam Deck AppImage is new: scripted runs of all three games
-> on one low-end Linux laptop are steady at 60 fps ([frame times](docs/PERFORMANCE.md)), but no one has played it
-> by hand or on a Steam Deck yet. The Mac app has been run to each game's title screen on one MacBook Air (M4);
-> controllers haven't been tried on a Mac yet.
+> **Early.** All three games start and reach play, but only the opening, the first areas and one more scene of each game
+> have been run, mostly by scripts. None has been played through on Hyperbolic. Some parts of the games still run in a
+> slower fallback mode and can stutter. Saving and loading, save states and controllers work in the first areas of all
+> three games; rewind isn't tested. By hand there have only been short sessions: *The Legacy of Goku II* and
+> *Buu's Fury* on Windows and *The Legacy of Goku* on Linux, each with a PS5 controller, and all three on one
+> MacBook Air (M4), about 7 minutes each. No controller is confirmed on a Mac yet, and nobody has played it on a Steam Deck.
+>
+> **Believe it or not, I made this so I could play it!** That's the reason behind nearly all of my projects: I want to
+> play these games myself, in a nicer way than I could before. Between the holidays and dental work, the playing part
+> has just had to wait a little. After the holidays, a few other testers and I plan to play all three by hand, from
+> start to finish. (devall96)
 
 > [!NOTE]
 > **Not official.** Hyperbolic is a fan project. It isn't made by, affiliated with or endorsed by the games' owners

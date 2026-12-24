@@ -65,9 +65,9 @@ Scripts and shortcuts can start straight into a game:
 - **Retina:** the games draw at the panel's full resolution. *Integer scaling* and *Sharp bilinear* keep the pixels
   crisp at any window size.
 - **Controllers:** connected over USB or Bluetooth, controllers go through SDL and macOS's game controller support.
-  None has been tested with Hyperbolic on a Mac yet; reports are welcome.
-- **No runtime compiler:** the games are fully recompiled ahead of time, so the Mac build never starts a compiler
-  while you play (that would ask you to install Apple's developer tools).
+  None is confirmed to work with Hyperbolic on a Mac yet; reports are welcome.
+- **No runtime compiler:** the games are compiled before you play, and the parts that were missed run in a slower
+  fallback mode. The Mac build never starts a compiler while you play (that would ask you to install Apple's developer tools).
 
 ## Troubleshooting
 

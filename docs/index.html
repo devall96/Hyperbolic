@@ -146,11 +146,11 @@
     </a>
   </div>
   <p class="release">Prefer a launcher? Hyperbolic works with <a href="https://recomplauncher.com">RecompLauncher</a> on Windows, Linux, the Steam Deck and Macs, which shows the three games as three tiles: pick each ROM on its setup screen and it checks it and builds the game. <a href="https://quiverlauncher.com">Quiver Launcher</a> lists it too.</p>
-  <p class="release">The Linux AppImage needs glibc 2.28 or newer: Ubuntu 20.04, Debian 10, Fedora 29, any SteamOS 3 and later. It is new: scripted runs of all three games on a low-end Linux laptop hold a steady 60 fps, but nobody has played it by hand or on a Steam Deck yet. The Mac app needs macOS 15 or newer on an Apple Silicon Mac. It isn't notarized by Apple, so the first time, open <i>System Settings &rarr; Privacy &amp; Security</i> and choose <i>Open Anyway</i> (<a href="https://github.com/devall96/Hyperbolic/blob/main/docs/macos.md">Mac guide</a>). You can build it yourself from the <a href="https://github.com/devall96/Hyperbolic#building-it">source</a>.</p>
+  <p class="release">The Linux AppImage needs glibc 2.28 or newer: Ubuntu 20.04, Debian 10, Fedora 29, any SteamOS 3 and later. Scripted runs of all three games on a low-end Linux laptop hold a steady 60 fps. By hand it has been played only briefly, and not on a Steam Deck yet. The Mac app needs macOS 15 or newer on an Apple Silicon Mac. It isn't notarized by Apple, so the first time, open <i>System Settings &rarr; Privacy &amp; Security</i> and choose <i>Open Anyway</i> (<a href="https://github.com/devall96/Hyperbolic/blob/main/docs/macos.md">Mac guide</a>). You can build it yourself from the <a href="https://github.com/devall96/Hyperbolic#building-it">source</a>.</p>
 
   <div class="callout"><b>Bring your own ROMs and BIOS.</b> No game files are included, and none ever will be: the download holds no code, art or sound from any game, or from the BIOS. You need your own ROM of each game you want to play (USA releases) and a Game Boy Advance BIOS dumped from your own console. The first time you start a game, Hyperbolic builds it from your files on your computer with the recompiler and compiler it comes with (a minute or two, once). The pictures on the game cards are made from your ROMs there too.</div>
   <div class="callout green"><b>Standing on Matthew Stanley's work.</b> <a href="https://github.com/mstan">mstan</a> wrote gbarecomp and recomp-ui, and made the working ports of all three games that Hyperbolic starts from: <a href="https://github.com/mstan/DragonBallZLegacyOfGokuRecomp">The Legacy of Goku</a>, <a href="https://github.com/mstan/DragonBallZLegacyofGokuIIRecomp">The Legacy of Goku II</a> and <a href="https://github.com/mstan/DragonBallZBuusFuryRecomp">Buu's Fury</a>. If you want one game, well tested and updated often, use his port.</div>
-  <div class="callout green"><b>Made with AI.</b> Hyperbolic's code, its art and this page were written or made by Claude, Anthropic's AI, through Claude Code, except the icon's artwork, which Google's Gemini generated to devall96's brief. <a href="https://github.com/devall96">devall96</a> came up with it, directs it and tests every build, but no human reviews the code line by line. You run it at your own risk.</div>
+  <div class="callout green"><b>Made with AI.</b> Hyperbolic's code, its art and this page were written or made by Claude, Anthropic's AI, through Claude Code, except the icon's artwork, which Google's Gemini generated to devall96's brief. <a href="https://github.com/devall96">devall96</a> came up with it, directs it and tests the builds, but no human reviews the code line by line. You run it at your own risk.</div>
   <div class="callout green"><b>Not official.</b> A fan project, not affiliated with the games' owners or publishers, or with Nintendo, and for non-commercial use only.</div>
 
   <figure class="hero-shot">
@@ -165,18 +165,20 @@
   </div>
 
   <h2>Testers wanted</h2>
-  <p class="kicker">One PC so far. Yours would make two.</p>
-  <p>Everything so far has run on one Windows 11 computer, one Linux laptop and one M4 Mac, mostly through scripted test runs of each game's opening minutes. Nobody has played any of the three through on Hyperbolic. If you own the games and have an evening, a report, even "it worked fine", would help a great deal. Most useful:</p>
+  <p class="kicker">A handful of computers so far. Yours would help.</p>
+  <p>Everything so far has run on two Windows 11 computers, three Linux computers and one M4 Mac, mostly through scripted test runs of each game's opening and first areas. Nobody has played any of the three through on Hyperbolic. If you own the games and have an evening, a report, even "it worked fine", would help a great deal. Most useful:</p>
   <ul>
     <li><b>Playing further in:</b> real fights, later areas, saving and loading.</li>
-    <li><b>Controllers</b> of any kind: only the keyboard has been used.</li>
+    <li><b>Controllers</b> other than a PS5 one, and any controller on a Mac or a Steam Deck.</li>
     <li><b>The widescreen modes</b> (off by default), which upstream players have reported problems with.</li>
     <li><b>Other PCs:</b> different graphics cards, laptops, older machines.</li>
   </ul>
 
+  <div class="callout green"><b>Believe it or not, I made this so I could play it!</b> That's the reason behind nearly all of my projects: I want to play these games myself, in a nicer way than I could before. Between the holidays and dental work, the playing part has just had to wait a little. After the holidays, a few other testers and I plan to play all three by hand, from start to finish. (devall96)</div>
+
   <h2>What it does</h2>
   <div class="features">
-    <div class="feature"><h3>The real games</h3><p>Each one recompiled to native code ahead of time, running the real GBA BIOS from your own dump. No emulator core plays them.</p></div>
+    <div class="feature"><h3>The real games</h3><p>Each one recompiled to native code ahead of time, running the real GBA BIOS from your own dump. The parts that were missed run in a slower fallback mode.</p></div>
     <div class="feature"><h3>One launcher</h3><p>Drop your ROMs and BIOS on the window; Hyperbolic works out which file is which. Settings and controls are shared by the three games.</p></div>
     <div class="feature"><h3>Enhanced audio</h3><p>A new mixer for the games' sound engine, music and effects alike: floating point, clean resampling, smooth notes and cleaned-up samples instead of the console's 16 kHz 8-bit mix.</p></div>
     <div class="feature"><h3>Sharp or smooth</h3><p>HQ2x to HQ4x upscaling that redraws the pixel art with smooth edges, window scale, integer scaling, sharp bilinear, scanlines, LCD grid and ghosting, and plain or GBA-screen colours.</p></div>
@@ -205,14 +207,15 @@
   <table>
     <tr><th>Part</th><th>Status</th></tr>
     <tr><td>Building each game from your ROM</td><td><span class="ok">Works</span>: about a minute the first time, then instant</td></tr>
-    <tr><td>Boot, menus, opening scenes, first area</td><td><span class="ok">Works</span> in all three, checked by scripted runs with no interpreted code and no missed functions</td></tr>
-    <tr><td>The rest of each game</td><td><span class="no">Not played</span> on Hyperbolic yet. Help wanted.</td></tr>
+    <tr><td>Boot, menus, opening scenes, first area</td><td><span class="ok">Works</span> in all three, checked by scripted runs and short sessions by hand. Some parts still run in a slower fallback mode and can stutter</td></tr>
+    <tr><td>The rest of each game</td><td><span class="no">Not played</span> on Hyperbolic yet. A full playthrough of each game by hand is planned for after the holidays. Help wanted.</td></tr>
     <tr><td>Enhanced audio</td><td><span class="ok">Works</span> in all three; matches the game's own mix note for note in tests</td></tr>
-    <tr><td>Saves, save states, rewind</td><td><span class="part">Built in, not exercised</span></td></tr>
-    <tr><td>Controllers</td><td><span class="part">Built in, not tested</span></td></tr>
+    <tr><td>Saves, save states</td><td><span class="ok">Work</span> in the first areas of all three, also after a restart</td></tr>
+    <tr><td>Rewind</td><td><span class="part">Built in, not tested</span></td></tr>
+    <tr><td>Controllers</td><td><span class="ok">Work</span>: all three played briefly with a PS5 controller on Windows or Linux; other controllers not tried</td></tr>
     <tr><td>Widescreen</td><td><span class="part">Experimental</span>, off by default</td></tr>
-    <tr><td>Mac (Apple Silicon)</td><td><span class="part">New</span>: all three games built and run to their title screens on one M4 Mac; controllers not tried yet</td></tr>
-    <tr><td>Linux and Steam Deck</td><td><span class="part">New</span>: checked on seven distros and by scripted runs on a Linux laptop; not played by hand or on a Steam Deck yet</td></tr>
+    <tr><td>Mac (Apple Silicon)</td><td><span class="part">New</span>: all three games built and run by scripts on one MacBook Air (M4), and played there by hand for about 7 minutes each; no controller confirmed yet</td></tr>
+    <tr><td>Linux and Steam Deck</td><td><span class="part">New</span>: checked on seven distros and by scripted runs on Linux computers; played by hand only briefly, not on a Steam Deck yet</td></tr>
   </table>
   </div>
   <p>Frame times, measured over every presented frame of each game's opening route (four real-time runs each, one PC). The target is 16.7 ms.</p>
@@ -229,13 +232,14 @@
   <h2>Known issues</h2>
   <p class="kicker">What release 0.1 doesn't get right yet.</p>
   <ul>
-    <li><b>Only the opening of each game</b> has been run. Later areas, bosses and endings are untested.</li>
+    <li><b>Only the opening, the first areas and one more scene of each game</b> have been run. Everything else, the endings included, is untested.</li>
     <li><b>The Legacy of Goku</b> holds one picture for 50 ms once at start-up, between logos, and one for 33 ms as the title appears.</li>
     <li><b>Widescreen</b> is mstan's and has open reports upstream: dialogue text cut off at the top in Buu's Fury, and stalls entering areas in The Legacy of Goku II. Neither showed up in the scenes tested here, so neither is confirmed fixed.</li>
     <li><b>A controller can need one click first.</b> Sometimes a controller does nothing until you click the Hyperbolic window once; keyboard and mouse work straight away.</li>
     <li><b>Cheats change your save for good.</b> Health and energy cheats raise the characters' maximum HP and EP, and a save made with one on keeps that after you turn it off. Try them on a save you don't mind changing. A version that leaves saves alone is planned.</li>
-    <li><b>Linux and the Steam Deck are untested in play.</b> Scripted runs on one Linux laptop are steady at 60 fps, but nobody has played the AppImage by hand or on a Steam Deck yet.</li>
-    <li><b>The Mac app is new.</b> All three games reach their title screens on an M4 Mac, but nobody has played them there for long or tried a controller yet.</li>
+    <li><b>Linux with X11:</b> choosing <i>Fullscreen</i> in the menu with a controller can leave the marking stuck on <i>Window scale</i>. Use the mouse there.</li>
+    <li><b>The Steam Deck is untested.</b> On Linux computers the AppImage runs, but by hand it has been played only briefly.</li>
+    <li><b>The Mac app is new.</b> All three games have been played by hand for about 7 minutes each on one MacBook Air (M4), otherwise by scripts. No controller is confirmed on a Mac yet.</li>
     <li><b>Only the USA releases</b> of the three games.</li>
   </ul>
 
@@ -258,9 +262,9 @@
   <h2 id="roadmap">Roadmap</h2>
   <p class="kicker">Roughly in order.</p>
   <ul>
-    <li><b>Playthroughs</b> of all three games, fixing whatever breaks. Testers help most here.</li>
+    <li><b>Full playthroughs by hand</b> of all three games, from start to finish: planned for after the holidays, by devall96 and a few other testers, fixing whatever breaks. More testers help most here.</li>
     <li><b>Widescreen that can be on by default:</b> reproduce the upstream reports and fix them.</li>
-    <li><b>Linux and Steam Deck</b> played by hand, and timed on a Steam Deck.</li>
+    <li><b>Linux</b> played by hand for longer, and the <b>Steam Deck</b> played and timed.</li>
     <li><b>The launcher in one piece:</b> settings, controls and mods inside the picker instead of a second page per game.</li>
     <li><b>The last long frames</b> at The Legacy of Goku's start-up.</li>
   </ul>
