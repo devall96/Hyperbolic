@@ -2,7 +2,7 @@
 
 > [!TIP]
 > ### ⬇️ Download
-> **Windows:** [**Hyperbolic-0.1.2-windows-x64.zip**](https://github.com/devall96/Hyperbolic/releases/download/v0.1.2/Hyperbolic-0.1.2-windows-x64.zip). Unzip it over your old folder (your ROMs, BIOS, saves and settings stay) or anywhere new, then run `Hyperbolic.exe`.
+> **Windows:** [**Hyperbolic-0.1.2-windows-x64.zip**](https://github.com/devall96/Hyperbolic/releases/download/v0.1.2/Hyperbolic-0.1.2-windows-x64.zip). Unzip it over your old folder (your ROMs, BIOS, saves and settings stay, with one exception for some folder names, see the known limits) or anywhere new, then run `Hyperbolic.exe`.
 > **Linux and Steam Deck:** [**Hyperbolic-0.1.2-linux-x86_64.AppImage**](https://github.com/devall96/Hyperbolic/releases/download/v0.1.2/Hyperbolic-0.1.2-linux-x86_64.AppImage).
 > **Mac (Apple Silicon, macOS 15 or newer):** [**hyperbolic-0.1.2-macos-arm64.zip**](https://github.com/devall96/Hyperbolic/releases/download/v0.1.2/hyperbolic-0.1.2-macos-arm64.zip). Open it and move `Hyperbolic.app` to Applications. It isn't notarized by Apple, so the first time choose *Open Anyway* in *System Settings → Privacy & Security* ([Mac guide](https://github.com/devall96/Hyperbolic/blob/main/docs/macos.md)).
 > With **[RecompLauncher](https://recomplauncher.com)** or **[Quiver](https://quiverlauncher.com)**, update Hyperbolic there.
@@ -25,12 +25,13 @@
 - **Clicks made during play no longer act in the menu.** With widescreen on, a click in the game could be carried out when you next opened the menu. If it was on the spot of *Load state* or *Save state*, that loaded the state or saved over it. Without widescreen it could happen too, in fewer cases. Holding the button on a row while Esc closed the menu could do the same.
 - **The left arrow next to a menu setting goes back.** A click on it went forward.
 - **On Macs, a click on *Fullscreen* in the menu gets you back to the window.** It got stuck in fullscreen.
-- **The game picture keeps up when a click changes the window size.** After a click on *Window scale* in the menu, the game could stay at its old size and fill only part of the window. On Linux, leaving fullscreen by a click could leave only an enlarged corner. We saw this on Linux and on a Mac.
+- **The game picture keeps up when a click changes the window size.** After a click on *Window scale* in the menu, the game could stay at its old size and fill only part of the window. On Linux, leaving fullscreen by a click could leave only an enlarged corner. We saw this on Linux, on a Mac and on Windows.
+- **On Windows, umlauts, accents and other scripts in the folder path no longer get in the way.** With a name like *Jürgen* or *José* in the path, a game closed as soon as it started. With Polish letters it looked for some of its files in a second folder with a similar name, and with Japanese characters it had no mods. With both, windows asking for the ROM could open by themselves. We saw this on a Windows 11 PC. The fix relies on something Windows has had since Windows 10 version 1903; on older Windows nothing changes.
 - **Two copies of Hyperbolic no longer get in each other's way** while a game is being built: the second waits for the first. On Linux the same goes for starting the AppImage twice at once.
 - **Closing the window while a game is being built stops the compiler too.** The next start builds the game from there.
 - **`native/build.log` says more:** which part was refused, the system's error code, and each new try. If a build still fails, please send that file with your report.
 
-**Each game builds itself again once** the first time you start it after this update. Your saves and settings stay.
+**Each game builds itself again once** the first time you start it after this update. Your saves and settings stay, with one exception for some folder names on Windows (see the known limits).
 
 ### How it was tested
 **The Buu's Fury fight:** with 0.1.1 on a Mac, in a normal window at normal speed and with a press of A every two seconds, the program closed about a minute into the scenes. With quick presses it got through. In scripted runs on Linux, without a visible window, 0.1.1 closed there too. With this version's code the same runs go on through both halves and the scenes between and after them, also when those scenes are kept in the fallback mode on purpose. All of this used a prepared save state and scripted presses, not a normal playthrough, and the player who reported it sent no log, so please tell us if it still closes for you.
@@ -41,14 +42,21 @@
 
 The Linux windows were on a virtual screen, not a real one. All three games also ran for 9,000 frames on Linux, without a visible window.
 
-**The build fix:** We don't have the PC where this happened, so we can't promise this cures it there: what refused the compiler (security software is our best guess) isn't known. On Linux: a stand-in compiler that is refused three times and then allowed, one that is always refused, and one with a real compile error; and The Legacy of Goku built from its ROM with the real compiler, normally, with the compiler refused for moments during the build, and with it refused throughout. The build test also passed as a Windows program under Wine. Not tested yet: this version on a real Windows PC or on a Mac.
+**The in-game menu:** a script clicked through every row of the menu, with the mouse still and moving, on Linux (X11 and Wayland, normal and enlarged display), on a Windows 11 PC and on a Mac with a Retina screen. Clicks made during play, holding the button while the menu closes, and changing the window size were checked on all three. In the same checks 0.1.1 lost clicks and left the picture at the wrong size, and on Linux and Windows it also loaded a state or saved over one. Nobody has tried this version with a real controller yet.
+
+**Speed:** on a Linux PC, one minute of each game ran at the full 59.7 frames per second, three times each, with no frame longer than 17.1 ms after the start. 0.1.1 did the same.
+
+**The build fix:** We don't have the PC where this happened, so we can't promise this cures it there: what refused the compiler (security software is our best guess) isn't known. On Linux: a stand-in compiler that is refused three times and then allowed, one that is always refused, and one with a real compile error; and The Legacy of Goku built from its ROM with the real compiler, normally, with the compiler refused for moments during the build, and with it refused throughout. The build test also passed on GitHub's Windows machine. On our Windows PC and on the Mac, all three games were built from their ROMs, the update from 0.1.1 kept the saves byte for byte, and going back to 0.1.1 worked too.
 
 ### Known limits
 - **Windows may warn about this download or block it,** because it isn't signed. If you see *Windows protected your PC*, choose *More info*, then *Run anyway*, if you trust this download.
 - **Smart App Control (Windows 11) blocks Hyperbolic while it is on.** It refuses unsigned programs it doesn't know, and that includes the game Hyperbolic builds on your PC. On our test PC 0.1.1 didn't start at all with it on; a test build of this version opened, but couldn't build a game.
 - **Steam Deck: not tested.** The AppImage is made to run there, but nobody has played Hyperbolic on one yet.
 - **In the smallest window (scale 1) the in-game menu shows no settings,** only the tabs. Make the window bigger by dragging its corner, or press Esc, Down, Right: that raises the window scale even though you cannot see the row.
-- **Coming straight from 0.1.0: buttons or directions you had cleared are set again once,** at the first start. Clear them again on Hyperbolic's settings page, under **Configure** for the controller (in RecompLauncher, turn on *Controls page before play* to get there); after that they stay cleared. If you have already used 0.1.1, this doesn't happen again.
+- **Windows, folders with Polish or similar letters in the path:** 0.1.1 may have made a second folder with a similar name (for example *Lukasz* next to *Łukasz*). Your settings, controls and added mods are in that one: copy its `.ini` files and its `mods` folder into the real one, replacing the files there. Your saves already are in the real one.
+- **If Hyperbolic closes at start because it can't read a ROM or BIOS path it remembered,** delete `rom_log.cfg`, `rom_log2.cfg`, `rom_buu.cfg` or `bios.cfg` next to `Hyperbolic.exe` and choose the file again. We only know this from a file we damaged on purpose.
+- **Coming straight from 0.1.0: controller buttons or directions you had cleared are set again once,** at the first start. Clear them again on Hyperbolic's settings page, under **Configure** for the controller (in RecompLauncher, turn on *Controls page before play* to get there); after that they stay cleared. If you have already used 0.1.1, this doesn't happen again.
+- **On Linux with X11, choosing *Fullscreen* in the menu with a controller can leave the marking stuck on *Window scale*.** Use the mouse there: a click on *Fullscreen* goes back to the window. 0.1.1 does the same.
 - The same as 0.1.1: apart from the fight above, only the opening of each game has been run, widescreen has open reports upstream, and a controller can need one click on the window before it responds.
 
 > [!IMPORTANT]
