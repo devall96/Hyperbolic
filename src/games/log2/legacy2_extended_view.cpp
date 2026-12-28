@@ -307,6 +307,13 @@ bool is_overworld(gba::GbaBus* bus) {
     return true;
 }
 
+// The background a field object draws to is the low byte at +0x0C. (Hyperbolic
+// change: it was taken from the resource, but in houses all four resources say
+// 0, so three layers were lost beyond the original 240 pixels.)
+unsigned object_layer(gba::GbaBus* bus, std::uint32_t object) {
+    return ewram32(bus, object + 0x0Cu) & 0xFFu;
+}
+
 bool field_object_valid(
     gba::GbaBus* bus, std::uint32_t object, int layer) {
     if (!bus || object < 0x02000000u ||
@@ -322,11 +329,9 @@ bool field_object_valid(
         mem32(bus, resource) != kFieldResourceVtable) {
         return false;
     }
-    const unsigned resource_layer =
-        (mem32(bus, resource + 0x10u) >> 16) & 0xFFu;
     const unsigned chunk_columns = mem8(bus, resource + 0x14u);
     const unsigned chunk_rows = mem8(bus, resource + 0x15u);
-    return resource_layer == static_cast<unsigned>(layer) &&
+    return object_layer(bus, object) == static_cast<unsigned>(layer) &&
         chunk_columns > 0u && chunk_rows > 0u &&
         chunk_columns * chunk_rows <= 0xFFu;
 }
@@ -361,13 +366,7 @@ void resolve_field_objects(gba::GbaBus* bus) {
         const std::uint32_t object = 0x02000000u + offset;
         if (ewram32(bus, object + 0x08u) != kFieldLayerVtable)
             continue;
-        const std::uint32_t resource = ewram32(bus, object + 0x10u);
-        if (resource < 0x08000000u ||
-            resource - 0x08000000u + 0x18u >= bus->rom_size()) {
-            continue;
-        }
-        const unsigned layer =
-            (mem32(bus, resource + 0x10u) >> 16) & 0xFFu;
+        const unsigned layer = object_layer(bus, object);
         if (layer < 4u &&
             field_object_valid(bus, object, static_cast<int>(layer))) {
             g_field_objects[layer] = object;
@@ -567,8 +566,10 @@ int calculate_view_shift(gba::GbaBus* bus) {
 }
 
 // Where a map is narrower than the view there are bars beside it. The health
-// strip then starts at the map's edge and not on top of the bar. (Hyperbolic
-// addition; elsewhere this is zero.)
+// strip then starts at the map's edge and not half on top of the bar. Rooms
+// with a wide black surround are different: there it stays in the corner of the
+// screen. (Hyperbolic addition; elsewhere this is zero.)
+constexpr int kThinBar = 40;
 int hud_inset(gba::GbaBus* bus) {
     const int shift = calculate_view_shift(bus);
     int left = std::numeric_limits<int>::max();
@@ -583,7 +584,9 @@ int hud_inset(gba::GbaBus* bus) {
         right = std::max(right, origin + content_max);
     }
     const int view = 240 + static_cast<int>(g_ws_extra_left + g_ws_extra_right);
-    return left < right && right - left < view ? std::max(0, left - shift) : 0;
+    if (left >= right || right - left >= view) return 0;
+    const int inset = std::max(0, left - shift);
+    return inset <= kThinBar ? inset : 0;
 }
 
 // (Hyperbolic addition.) Weather such as rain is a layer without a field map,

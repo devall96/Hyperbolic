@@ -879,8 +879,10 @@ int calculate_view_shift(gba::GbaBus* bus) {
 }
 
 // Where a map is narrower than the view there are bars beside it. The health
-// strip then starts at the map's edge and not on top of the bar. (Hyperbolic
-// addition; elsewhere this is zero.)
+// strip then starts at the map's edge and not half on top of the bar. Rooms
+// with a wide black surround are different: there it stays in the corner of the
+// screen. (Hyperbolic addition; elsewhere this is zero.)
+constexpr int kThinBar = 40;
 int hud_inset(gba::GbaBus* bus) {
     int left = std::numeric_limits<int>::max();
     int right = std::numeric_limits<int>::min();
@@ -895,8 +897,9 @@ int hud_inset(gba::GbaBus* bus) {
         right = std::max(right, origin + content_max);
     }
     const int view = 240 + static_cast<int>(g_ws_extra_left + g_ws_extra_right);
-    return left < right && right - left < view
-        ? std::max(0, left - g_render_view_shift) : 0;
+    if (left >= right || right - left >= view) return 0;
+    const int inset = std::max(0, left - g_render_view_shift);
+    return inset <= kThinBar ? inset : 0;
 }
 
 // (Hyperbolic addition.) Weather such as rain is a layer without a field map,
