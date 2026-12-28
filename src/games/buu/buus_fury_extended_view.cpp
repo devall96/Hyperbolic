@@ -33,8 +33,6 @@ constexpr std::uint32_t kCameraRight = 0x030019C4u;
 constexpr std::uint32_t kCameraX = 0x030019CCu;
 constexpr std::uint32_t kCameraY = 0x030019D0u;
 constexpr std::size_t kFieldChunkBytes = 0x800u;
-constexpr int kFieldCacheBiasX = 8;
-constexpr int kFieldCacheBiasY = 48;
 constexpr int kActorCullPadding = 32;
 std::uint32_t g_field_objects[4] = {};
 gba::GbaBus* g_field_objects_bus = nullptr;
@@ -49,6 +47,8 @@ std::unordered_map<
 std::unordered_map<std::uint32_t, std::pair<int, int>>
     g_content_x_bounds;
 int g_render_view_shift = 0;
+int g_render_view_line = -1;
+std::array<int, 4> g_render_layer_lag{};
 
 struct ObjXHistory {
     std::uint16_t attr0_shape = 0;
@@ -721,24 +721,17 @@ bool field_screen_entry(
     if (!field_object_valid(bus, object, bg))
         return false;
 
-    // +0x34/+0x38 are the layer's parallax offsets, not the camera.
-    // The renderer writes the absolute layer scroll to BGxHOFS/VOFS and
-    // records floor((scroll - {8,48}) / 256) at +0x24/+0x28. Recombine
-    // those values to recover the authored coordinate rather than using the
-    // wrapped 256-pixel hardware ring. The bias disambiguates the interval
-    // when the register's low byte lies just before a chunk boundary.
-    const int chunk_x = static_cast<std::int32_t>(
-        ewram32(bus, object + 0x24u));
-    const int chunk_y = static_cast<std::int32_t>(
-        ewram32(bus, object + 0x28u));
+    // +0x34/+0x38 are the layer's parallax offsets, not the camera. The renderer
+    // writes the absolute layer scroll to BGxHOFS/VOFS, all 16 bits of it.
+    // (Hyperbolic change: the high part was taken from the object's current
+    // chunk, +0x24/+0x28. The game moves that on while the picture is still
+    // being drawn, which left a black strip for a frame at a chunk boundary.)
     const std::uint32_t bg_io =
         0x010u + static_cast<std::uint32_t>(bg * 4);
-    const int hofs = bus->io().read16(bg_io) & 0xFF;
-    const int vofs = bus->io().read16(bg_io + 2u) & 0xFF;
     const int layer_scroll_x =
-        chunk_x * 256 + hofs + (hofs < kFieldCacheBiasX ? 256 : 0);
+        static_cast<std::int16_t>(bus->io().read16(bg_io));
     const int layer_scroll_y =
-        chunk_y * 256 + vofs + (vofs < kFieldCacheBiasY ? 256 : 0);
+        static_cast<std::int16_t>(bus->io().read16(bg_io + 2u));
     int world_x = layer_scroll_x + hardware_x;
     // (Hyperbolic addition.) Scenery goes on past its end by repeating its
     // last 256 pixels, the width of one authored chunk. Only the added margins
@@ -754,14 +747,33 @@ bool field_screen_entry(
         bus, object, world_x, layer_scroll_y + screen_y, out_entry);
 }
 
-int layer_scroll_x(gba::GbaBus* bus, int bg, std::uint32_t object) {
-    const int chunk_x = static_cast<std::int32_t>(
-        ewram32(bus, object + 0x24u));
-    const std::uint32_t bg_io =
-        0x010u + static_cast<std::uint32_t>(bg * 4);
-    const int hofs = bus->io().read16(bg_io) & 0xFF;
-    return chunk_x * 256 + hofs +
-        (hofs < kFieldCacheBiasX ? 256 : 0);
+int register_scroll_x(gba::GbaBus* bus, int bg) {
+    return static_cast<std::int16_t>(bus->io().read16(
+        0x010u + static_cast<std::uint32_t>(bg * 4)));
+}
+
+// (Hyperbolic addition.) The game moves its layers one after the other. When it
+// has a new map piece to unpack it is late with the last one, and for part of
+// that frame the layer still stands where the camera was before. All layers of
+// the field share the camera: register minus the layer's own offset (+0x34) is
+// the same for each, apart from whole pieces of 256 pixels. This is how far a
+// layer is behind the first one, zero when nothing is late.
+int layer_lag(gba::GbaBus* bus, int bg) {
+    int reference = 0;
+    while (reference < bg && (!g_field_objects[reference] ||
+                              is_scenery(bus, g_field_objects[reference]))) ++reference;
+    const std::uint32_t object = g_field_objects[bg];
+    if (reference == bg || !object || is_scenery(bus, object)) return 0;
+    const auto camera = [bus](int layer) {
+        return static_cast<std::uint32_t>(register_scroll_x(bus, layer)) -
+            ewram32(bus, g_field_objects[layer] + 0x34u);
+    };
+    const int lag = static_cast<std::int8_t>((camera(reference) - camera(bg)) & 0xFFu);
+    return lag >= -16 && lag <= 16 ? lag : 0;
+}
+
+int layer_scroll_x(gba::GbaBus* bus, int bg) {
+    return register_scroll_x(bus, bg) + layer_lag(bus, bg);
 }
 
 bool field_content_x_bounds(
@@ -852,7 +864,7 @@ int calculate_view_shift(gba::GbaBus* bus) {
                 bus, object, &content_min, &content_max)) {
             continue;
         }
-        const int scroll = layer_scroll_x(bus, bg, object);
+        const int scroll = layer_scroll_x(bus, bg);
         minimum = std::min(
             minimum, static_cast<int>(g_ws_extra_left) +
                 content_min - scroll);
@@ -900,7 +912,7 @@ int hud_inset(gba::GbaBus* bus) {
         if (!object) continue;
         if (is_scenery(bus, object)) return 0;   // it goes on beside the map: no bars
         if (!field_content_x_bounds(bus, object, &content_min, &content_max)) continue;
-        const int origin = static_cast<int>(g_ws_extra_left) - layer_scroll_x(bus, bg, object);
+        const int origin = static_cast<int>(g_ws_extra_left) - layer_scroll_x(bus, bg);
         left = std::min(left, origin + content_min);
         right = std::max(right, origin + content_max);
     }
@@ -930,7 +942,7 @@ void map_columns(gba::GbaBus* bus, int* out_left, int* out_right) {
         int content_min = 0, content_max = 0;
         if (!object || !field_content_x_bounds(bus, object, &content_min, &content_max))
             continue;
-        const int origin = static_cast<int>(g_ws_extra_left) - layer_scroll_x(bus, bg, object) - g_render_view_shift;
+        const int origin = static_cast<int>(g_ws_extra_left) - layer_scroll_x(bus, bg) - g_render_view_shift;
         left = std::min(left, origin + content_min);
         right = std::max(right, origin + content_max);
     }
@@ -949,8 +961,16 @@ extern "C" int buus_fury_bg_x_provider(
     // Rendering visits BG3 first and begins at output (0,0). Refresh the
     // framing once per composed frame rather than rescanning resource bounds
     // in this per-pixel callback.
-    if (bg == 3 && output_x == 0 && screen_y == 0) {
+    // (Hyperbolic change: once per line. When the game is late it moves the
+    // camera while the picture is being drawn; framing the rest of it for the
+    // old position left a black strip at the edge of the map for one frame.)
+    if (screen_y != g_render_view_line) {
+        g_render_view_line = screen_y;
         g_render_view_shift = calculate_view_shift(bus);
+        for (int layer = 0; layer < 4; ++layer)
+            g_render_layer_lag[static_cast<std::size_t>(layer)] = layer_lag(bus, layer);
+    }
+    if (bg == 3 && output_x == 0 && screen_y == 0) {
         g_previous_obj_x = g_current_obj_x;
         g_current_obj_x = {};
         if (++g_obj_x_generation == 0) {
@@ -970,10 +990,11 @@ extern "C" int buus_fury_bg_x_provider(
         map_columns(bus, &left, &right);
         if (output_x < left || output_x >= right) return -1;
     }
-    if (shift == 0)
+    const int lag = g_render_layer_lag[static_cast<std::size_t>(bg)];
+    if (shift == 0 && lag == 0)
         return 0;
 
-    *out_hardware_x = hardware_x + shift;
+    *out_hardware_x = hardware_x + shift + lag;
     return 1;
 }
 
@@ -1134,7 +1155,9 @@ bool is_flat_tile(gba::GbaBus* bus, int bg, std::uint16_t entry) {
 // The answer must not depend on the current margins, which it changes.
 int narrow_scene_width() {
     gba::GbaBus* bus = active_bus();
-    if (!is_field_scene(bus)) return 0;
+    if (!bus) return 0;
+    // Title, menus, story pictures: drawn for the original screen, nothing beside it.
+    if (!is_field_scene(bus)) return 240;
     resolve_field_objects(bus);
     int left = std::numeric_limits<int>::max();
     int right = std::numeric_limits<int>::min();
@@ -1147,7 +1170,7 @@ int narrow_scene_width() {
         resources[bg] = ewram32(bus, object + 0x08u);
         scenery |= is_scenery(bus, object);
         if (is_scenery(bus, object) || !field_content_x_bounds(bus, object, &content_min, &content_max)) continue;
-        const int origin = -layer_scroll_x(bus, bg, object);
+        const int origin = -layer_scroll_x(bus, bg);
         left = std::min(left, origin + content_min);
         right = std::max(right, origin + content_max);
     }
@@ -1204,6 +1227,8 @@ void install_extended_view(std::uint32_t, std::uint32_t) {
     g_decoded_chunks.clear();
     g_content_x_bounds.clear();
     g_render_view_shift = 0;
+    g_render_view_line = -1;
+    g_render_layer_lag = {};
     g_previous_obj_x = {};
     g_current_obj_x = {};
     g_actor_history = {};
