@@ -165,17 +165,22 @@ struct HealthStripPiece {
 // The guest lays out the three priority-1, 8-bit health strip pieces at
 // x=8,40,56 and y=8. Their tiles are contiguous in OBJ VRAM, but the
 // allocation starts at different tiles in different field scenes.
+// (Hyperbolic change: the height is left out here and compared separately.
+// When a scene starts or ends the game slides the whole strip out over the top
+// edge and back, so any height from there down to y=8 counts.)
 constexpr std::array<HealthStripPiece, 3> kHealthStrip{{
-    {0x6008u, 0x8008u, 0u},
-    {0x2008u, 0x4028u, 16u},
-    {0x6008u, 0x8038u, 24u},
+    {0x6000u, 0x8008u, 0u},
+    {0x2000u, 0x4028u, 16u},
+    {0x6000u, 0x8038u, 24u},
 }};
+bool hud_height(unsigned y) { return y <= 8u || y >= 224u; }
 
 // The flashing STAT badge sits beside the strip while stat points are unspent.
-constexpr std::uint16_t kStatBadgeAttr0 = 0x2008u;
+constexpr std::uint16_t kStatBadgeAttr0 = 0x2000u;
 constexpr std::uint16_t kStatBadgeAttr1 = 0x405Cu;
 
-bool health_strip_present(const gba::GbaBus* bus, unsigned first_graphic) {
+bool health_strip_present(const gba::GbaBus* bus, unsigned first_graphic,
+                          unsigned height) {
     const auto read16 = [](const std::uint8_t* p) {
         return static_cast<unsigned>(p[0]) | (static_cast<unsigned>(p[1]) << 8);
     };
@@ -185,7 +190,7 @@ bool health_strip_present(const gba::GbaBus* bus, unsigned first_graphic) {
         const std::uint8_t* entry = oam + slot * 8;
         for (std::size_t i = 0; i < kHealthStrip.size(); ++i) {
             const HealthStripPiece& piece = kHealthStrip[i];
-            if (read16(entry) == piece.attr0 && read16(entry + 2) == piece.attr1 &&
+            if (read16(entry) == (piece.attr0 | height) && read16(entry + 2) == piece.attr1 &&
                 (read16(entry + 4) & 0x0FFFu) == first_graphic + piece.tile_offset) {
                 present |= 1u << i;
             }
@@ -198,24 +203,27 @@ bool health_strip_present(const gba::GbaBus* bus, unsigned first_graphic) {
 bool is_health_strip_piece(const gba::GbaBus* bus, std::uint16_t attr0,
                            std::uint16_t attr1, unsigned graphic) {
     if ((graphic & 0x0C00u) != 0x0400u) return false;
-    if (attr0 == kStatBadgeAttr0 && attr1 == kStatBadgeAttr1) {
+    const unsigned height = attr0 & 0xFFu;
+    if (!hud_height(height)) return false;
+    if (attr0 == (kStatBadgeAttr0 | height) && attr1 == kStatBadgeAttr1) {
         const std::uint8_t* oam = bus->oam_ptr();
         for (unsigned slot = 0; slot < 128; ++slot) {
             const std::uint8_t* entry = oam + slot * 8;
-            if ((entry[0] | (entry[1] << 8)) == kHealthStrip[0].attr0 &&
+            if (static_cast<unsigned>(entry[0] | (entry[1] << 8)) ==
+                    (kHealthStrip[0].attr0 | height) &&
                 (entry[2] | (entry[3] << 8)) == kHealthStrip[0].attr1 &&
-                health_strip_present(bus, (entry[4] | (entry[5] << 8)) & 0x0FFFu))
+                health_strip_present(bus, (entry[4] | (entry[5] << 8)) & 0x0FFFu, height))
                 return true;
         }
         return false;
     }
     const auto role = std::find_if(kHealthStrip.begin(), kHealthStrip.end(),
         [=](const HealthStripPiece& piece) {
-            return piece.attr0 == attr0 && piece.attr1 == attr1;
+            return (piece.attr0 | height) == attr0 && piece.attr1 == attr1;
         });
     if (role == kHealthStrip.end() || (graphic & 0x03FFu) < role->tile_offset)
         return false;
-    return health_strip_present(bus, graphic - role->tile_offset);
+    return health_strip_present(bus, graphic - role->tile_offset, height);
 }
 
 // (Hyperbolic addition.) Text boxes are built from the largest object sizes
@@ -983,9 +991,9 @@ extern "C" int buus_fury_obj_x_provider(
     // Keep the established anchors for the known graphics and recognize the
     // complete native strip when its tile allocation moves.
     const unsigned graphic = attr2 & 0x0FFFu;
-    if (x < 96 && y < 32 &&
-        (graphic == 0x0766u || graphic == 0x0776u || graphic == 0x077Eu ||
-         is_health_strip_piece(bus, attr0, attr1, graphic))) {
+    if ((x < 96 && y < 32 &&
+         (graphic == 0x0766u || graphic == 0x0776u || graphic == 0x077Eu)) ||
+        is_health_strip_piece(bus, attr0, attr1, graphic)) {
         *out_x = x - static_cast<int>(g_ws_extra_left) + hud_inset(bus);
         return 1;
     }

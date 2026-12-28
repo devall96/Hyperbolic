@@ -683,19 +683,61 @@ bool is_text_box_piece(std::uint16_t attr0, std::uint16_t attr1,
         (attr2 & 0x0C00u) == 0u;
 }
 
+// (Hyperbolic addition.) The area-name banner is a full-width row of eight
+// pieces: seven 32x16 at x=0,32..192 and one 16x16 at x=224, all in 8-bit
+// colour at one height, with consecutive tiles 16 apart. It is part of the
+// screen, not of the field, so it must not take the field's framing shift. The
+// complete row is required; no single piece is distinctive enough.
+bool is_area_banner_piece(const gba::GbaBus* bus, std::uint16_t attr0,
+                          std::uint16_t attr1, std::uint16_t attr2) {
+    const auto shape0 = [](unsigned value) { return value & 0xE000u; };
+    const auto expected0 = [](unsigned piece) { return piece < 7u ? 0x6000u : 0x2000u; };
+    const auto expected1 = [](unsigned piece) {
+        return (piece < 7u ? 0x8000u : 0x4000u) | (piece * 32u);
+    };
+    const unsigned y = attr0 & 0xFFu;
+    const unsigned x = attr1 & 0x1FFu;
+    if (y < 96u || y >= 160u || x > 224u || (x & 31u) != 0u) return false;
+    const unsigned own = x / 32u;
+    const unsigned tile = attr2 & 0x03FFu;
+    if (shape0(attr0) != expected0(own) || (attr1 & 0xC1FFu) != expected1(own) ||
+        tile < own * 16u) return false;
+    const unsigned first = tile - own * 16u;
+    const std::uint8_t* oam = bus->oam_ptr();
+    unsigned found = 0;
+    for (unsigned slot = 0; slot < 128; ++slot) {
+        const std::uint8_t* entry = oam + slot * 8;
+        const unsigned a0 = entry[0] | (entry[1] << 8);
+        const unsigned a1 = entry[2] | (entry[3] << 8);
+        const unsigned a2 = entry[4] | (entry[5] << 8);
+        const unsigned piece = (a1 & 0x1FFu) / 32u;
+        if ((a0 & 0xFFu) != y || piece > 7u || shape0(a0) != expected0(piece) ||
+            (a1 & 0xC1FFu) != expected1(piece) ||
+            (a2 & 0x03FFu) != first + piece * 16u) continue;
+        found |= 1u << piece;
+    }
+    return found == 0xFFu;
+}
+
 // (Hyperbolic addition.) The health strip is three 8-bit pieces at y=8 and
 // x=8, 40 and 56 whose tiles follow each other. Its first tile differs from
 // scene to scene (0x268 in some, 0x358 in the opening area), so it is
-// recognised by the complete group and not by fixed tile numbers.
+// recognised by the complete group and not by fixed tile numbers. When a scene
+// starts or ends the game slides the whole strip out over the top edge and
+// back, so any height from there down to y=8 counts.
+bool hud_height(unsigned y) { return y <= 8u || y >= 224u; }
+
 bool is_health_strip_piece(const gba::GbaBus* bus, std::uint16_t attr0,
                            std::uint16_t attr1, std::uint16_t attr2) {
     struct Piece { std::uint16_t attr0, attr1; unsigned tile_offset; };
     static constexpr Piece kPieces[] = {
-        {0x6008u, 0x8008u, 0u}, {0x2008u, 0x4028u, 16u}, {0x6008u, 0x8038u, 24u}};
+        {0x6000u, 0x8008u, 0u}, {0x2000u, 0x4028u, 16u}, {0x6000u, 0x8038u, 24u}};
     const unsigned graphic = attr2 & 0x0FFFu;
+    const unsigned height = attr0 & 0xFFu;
+    if (!hud_height(height)) return false;
     const Piece* own = nullptr;
     for (const Piece& piece : kPieces)
-        if (piece.attr0 == attr0 && piece.attr1 == attr1) own = &piece;
+        if ((piece.attr0 | height) == attr0 && piece.attr1 == attr1) own = &piece;
     if (!own || (graphic & 0x03FFu) < own->tile_offset) return false;
     const unsigned first = graphic - own->tile_offset;
     const std::uint8_t* oam = bus->oam_ptr();
@@ -706,7 +748,7 @@ bool is_health_strip_piece(const gba::GbaBus* bus, std::uint16_t attr0,
         const unsigned a1 = entry[2] | (entry[3] << 8);
         const unsigned a2 = (entry[4] | (entry[5] << 8)) & 0x0FFFu;
         for (unsigned i = 0; i < 3u; ++i)
-            if (a0 == kPieces[i].attr0 && a1 == kPieces[i].attr1 &&
+            if (a0 == (kPieces[i].attr0 | height) && a1 == kPieces[i].attr1 &&
                 a2 == first + kPieces[i].tile_offset) found |= 1u << i;
     }
     return found == 7u;
@@ -726,12 +768,13 @@ extern "C" int legacy2_obj_x_provider(
     // these reserved screen graphics by their tiles and positions instead of
     // treating the first eleven slots as overlays.
     const unsigned tile = attr2 & 0x03FFu;
-    const bool health = x < 96 && y < 32 &&
-        (tile == 0x268u || tile == 0x278u || tile == 0x280u ||
-         is_health_strip_piece(bus, attr0, attr1, attr2));
+    const bool health = (x < 96 && y < 32 &&
+        (tile == 0x268u || tile == 0x278u || tile == 0x280u)) ||
+        is_health_strip_piece(bus, attr0, attr1, attr2);
     const bool area_name = y >= 112 && y <= 160 &&
         tile >= 0x1F0u && tile <= 0x260u;
-    if (health || area_name || is_text_box_piece(attr0, attr1, attr2)) {
+    if (health || area_name || is_text_box_piece(attr0, attr1, attr2) ||
+        is_area_banner_piece(bus, attr0, attr1, attr2)) {
         *out_x = health ? x - static_cast<int>(g_ws_extra_left) + hud_inset(bus) : x;
         return 1;
     }

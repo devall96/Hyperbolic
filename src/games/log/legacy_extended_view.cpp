@@ -292,7 +292,8 @@ extern "C" int legacy_hud_obj_x_provider(
     const int x = attr1 & 0x1FFu;
     const int y = attr0 & 0xFFu;
 
-    // The health/energy group at top-left is four pieces at Y=8 and X=8, 24,
+    // The health/energy group at top-left is four pieces at Y=8 (less while it
+    // slides out over the top edge) and X=8, 24,
     // 40 and 72, priority 1, palettes 14/15. In play they are OAM 0..3.
     // During dialogue the speaker's portrait (palette 7, priority 0, at 16,24)
     // takes OAM 0 and the group moves to 1..4 with other tiles, so the group
@@ -303,7 +304,7 @@ extern "C" int legacy_hud_obj_x_provider(
     // the high-numbered slots near native X=216 and must remain camera-relative.
     const unsigned priority = (attr2 >> 10) & 3u;
     const unsigned palette = attr2 >> 12;
-    const bool hud_piece = oam_index >= 0 && oam_index <= 4 && y == 8 &&
+    const bool hud_piece = oam_index >= 0 && oam_index <= 4 && (y <= 8 || y >= 224) &&
         (x == 8 || x == 24 || x == 40 || x == 72) && priority == 1u && palette >= 14u;
     if (hud_piece) {
         *out_x = x - static_cast<int>(g_ws_extra_left);
