@@ -625,7 +625,9 @@ int calculate_view_shift(gba::GbaBus* bus) {
 // with a wide black surround are different: there it stays in the corner of the
 // screen. (Hyperbolic addition; elsewhere this is zero.)
 constexpr int kThinBar = 40;
+bool fills_beside_map(gba::GbaBus* bus);
 int hud_inset(gba::GbaBus* bus) {
+    if (fills_beside_map(bus)) return 0;
     const int shift = calculate_view_shift(bus);
     int left = std::numeric_limits<int>::max();
     int right = std::numeric_limits<int>::min();
@@ -654,6 +656,27 @@ bool is_weather_layer(gba::GbaBus* bus, int bg) {
     if (g_field_objects[bg]) return false;
     const unsigned blend = bus->io().read16(0x050u);
     return ((blend >> 6) & 3u) == 1u && ((blend >> bg) & 1u) != 0u;
+}
+
+// An endless pattern far below or behind the map, such as the land and clouds
+// under a flying airship: it belongs to no map object and scrolls by itself, so
+// it repeats every 256 pixels and goes on to the edges of the view.
+bool is_endless_layer(gba::GbaBus* bus, int bg) {
+    if (g_field_objects[bg] || is_weather_layer(bus, bg)) return false;
+    return std::any_of(std::begin(g_field_objects), std::end(g_field_objects),
+                       [](std::uint32_t object) { return object != 0u; });
+}
+
+// Whether such a pattern is really drawn: then there is no bar beside the map.
+bool fills_beside_map(gba::GbaBus* bus) {
+    const unsigned control = bus->io().read16(0x000u);
+    for (int bg = 0; bg < 4; ++bg) {
+        if ((control & (0x0100u << bg)) == 0u || !is_endless_layer(bus, bg)) continue;
+        const std::uint8_t* map = bus->vram_ptr() + 0xE000u + static_cast<unsigned>(bg) * 0x800u;
+        for (unsigned at = 0; at < 0x800u; at += 2u)
+            if (map[at] != 0u || (map[at + 1u] & 3u) != 0u) return true;
+    }
+    return false;
 }
 
 // The part of the wide picture the map covers, in output columns.
@@ -856,7 +879,7 @@ extern "C" int legacy2_tilemap_provider(
         return gba::kWsTilemapUnavailable;
     if (field_screen_entry(bus, bg, hardware_x, screen_y, out_entry))
         return gba::kWsTilemapReplace;
-    return is_weather_layer(bus, bg)
+    return is_weather_layer(bus, bg) || is_endless_layer(bus, bg)
         ? gba::kWsTilemapKeepWrapped : gba::kWsTilemapUnavailable;
 }
 
