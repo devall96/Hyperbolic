@@ -43,13 +43,16 @@ if ! current; then
     # Replace the shipped game configs and mod packages, and nothing else in the
     # mods folder: packages the player added stay. The list says what earlier
     # versions put there, so a preloaded mod that is no longer shipped goes too.
+    # Each line is ID/VERSION: another version of the same mod is the player's.
     rm -rf "$DATA/lib" "$DATA/games"
     mkdir -p "$DATA/mods/packages"
+    shipped() { (cd "$PAYLOAD/mods/packages" && for d in */*/; do [ -d "$d" ] && printf '%s\n' "${d%/}"; done); }
     {
         cat "$DATA/mods/.shipped" 2>/dev/null || true
-        ls "$PAYLOAD/mods/packages"
+        echo
+        shipped
     } | while IFS= read -r package; do
-        case "$package" in ""|.*|*/*) continue ;; esac
+        case "$package" in .*|/*|*/|*/.*|*/*/*) continue ;; */*) ;; *) continue ;; esac
         rm -rf "$DATA/mods/packages/$package"
     done
     # cp -R keeps the tree; no -p, so files become the player's own and writable.
@@ -58,7 +61,7 @@ if ! current; then
         [ -e "$PAYLOAD/$item" ] && cp -R "$PAYLOAD/$item" "$DATA/"
     done
     cp -R "$PAYLOAD/mods/packages" "$DATA/mods/"
-    ls "$PAYLOAD/mods/packages" > "$DATA/mods/.shipped"
+    shipped > "$DATA/mods/.shipped"
     mkdir -p "$DATA/roms" "$DATA/bios" "$DATA/saves"
     cp "$PAYLOAD/roms/PUT YOUR ROMS HERE.txt" "$DATA/roms/"
     cp "$PAYLOAD/bios/PUT YOUR BIOS HERE.txt" "$DATA/bios/"

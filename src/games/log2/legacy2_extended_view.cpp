@@ -482,9 +482,11 @@ bool field_screen_entry(
     int content_min = 0, content_max = 0;
     if (is_far_scenery(bus, object) &&
         field_content_x_bounds(bus, object, &content_min, &content_max) &&
-        content_max - content_min >= 256) {
-        while (world_x < content_min) world_x += 256;
-        while (world_x >= content_max) world_x -= 256;
+        content_max - content_min >= 240) {
+        // Three maps have a sky of exactly one screen: that repeats as a whole.
+        const int period = std::min(content_max - content_min, 256);
+        while (world_x < content_min) world_x += period;
+        while (world_x >= content_max) world_x -= period;
     }
     return field_entry(
         bus, object, world_x, scroll_y + screen_y, out_entry);
@@ -650,8 +652,8 @@ int hud_inset(gba::GbaBus* bus) {
 // (Hyperbolic addition.) Weather such as rain is a layer without a field map,
 // drawn half transparent over the scene and made to repeat every 256 pixels,
 // just as the hardware does. In the wide picture it goes on repeating over the
-// added margins, as far as the map reaches. Opaque layers without a map (text,
-// menus) stay as they are.
+// added margins, as far as the map reaches. For opaque layers without a map see
+// is_endless_layer.
 bool is_weather_layer(gba::GbaBus* bus, int bg) {
     if (g_field_objects[bg]) return false;
     const unsigned blend = bus->io().read16(0x050u);
@@ -669,18 +671,33 @@ bool is_endless_layer(gba::GbaBus* bus, int bg) {
 
 // Whether such a pattern is really drawn: then there is no bar beside the map.
 bool fills_beside_map(gba::GbaBus* bus) {
+    static std::uint64_t asked = std::numeric_limits<std::uint64_t>::max();
+    static unsigned long long epoch = 0;
+    static bool answer = false;
+    const auto* ppu = gbarecomp::active_ppu();
+    const std::uint64_t frame = ppu ? ppu->frame_count() : 0;
+    if (frame == asked && epoch == g_runtime_state_epoch) return answer;
+    asked = frame;
+    epoch = g_runtime_state_epoch;
+    answer = false;
     const unsigned control = bus->io().read16(0x000u);
     for (int bg = 0; bg < 4; ++bg) {
         if ((control & (0x0100u << bg)) == 0u || !is_endless_layer(bus, bg)) continue;
         const std::uint8_t* map = bus->vram_ptr() + 0xE000u + static_cast<unsigned>(bg) * 0x800u;
         for (unsigned at = 0; at < 0x800u; at += 2u)
-            if (map[at] != 0u || (map[at + 1u] & 3u) != 0u) return true;
+            if (map[at] != 0u || (map[at + 1u] & 3u) != 0u) return answer = true;
     }
-    return false;
+    return answer;
 }
 
 // The part of the wide picture the map covers, in output columns.
+bool fills_beside_map(gba::GbaBus* bus);
 void map_columns(gba::GbaBus* bus, int* out_left, int* out_right) {
+    if (fills_beside_map(bus)) {   // no edge: the view is full
+        *out_left = 0;
+        *out_right = 240 + static_cast<int>(g_ws_extra_left + g_ws_extra_right);
+        return;
+    }
     int left = std::numeric_limits<int>::max();
     int right = std::numeric_limits<int>::min();
     for (int bg = 0; bg < 4; ++bg) {

@@ -295,6 +295,13 @@ bool is_flight_ball(std::uint16_t attr0, std::uint16_t attr1, std::uint16_t attr
         attr1 == 0x4006u && ((attr2 >> 10) & 3u) == 1u;
 }
 bool flight_counter_shown(const gba::GbaBus* bus) {
+    // Not while a text box reaches up here: beside the counter BG0 is empty.
+    const std::uint8_t* text = bus->vram_ptr() + 28u * 0x800u;
+    for (int row = 0; row < kCounterRows / 8; ++row)
+        for (int column = kCounterColumns / 8; column < 30; ++column) {
+            const std::uint8_t* entry = text + (row * 32 + column) * 2;
+            if (entry[0] != text[29 * 2] || entry[1] != text[29 * 2 + 1]) return false;
+        }
     const std::uint8_t* oam = bus->oam_ptr();
     for (unsigned slot = 0; slot < 8u; ++slot) {
         const std::uint8_t* entry = oam + slot * 8u;
@@ -305,8 +312,8 @@ bool flight_counter_shown(const gba::GbaBus* bus) {
     return false;
 }
 
-// Moves the three field planes together at the map's edges. BG0 (HUD and
-// text boxes) is not in the layer mask and stays centred.
+// Moves the three field planes together at the map's edges. BG0 (text boxes)
+// stays centred, except for the flight counter, which goes to the corner.
 extern "C" int legacy_bg_x_provider(
     int bg, int output_x, int screen_y, int* out_hardware_x) {
     gba::GbaBus* bus = active_bus();
@@ -357,6 +364,18 @@ extern "C" int legacy_tilemap_provider(
     // picture until the right piece is there.
     if (bg == 3) {
         const unsigned control = bus->io().read16(0x00Eu);
+        static int asked_x = -1, asked_y = -1, asked_line = -1;
+        static std::uint16_t asked_entry = 0, answer = 0;
+        const bool known = asked_x == (world_x >> 3) && asked_y == (world_y >> 3) &&
+            asked_line == screen_y && asked_entry == *out_entry;
+        if (known) {
+            *out_entry = answer;
+            return gba::kWsTilemapReplace;
+        }
+        asked_x = world_x >> 3;
+        asked_y = world_y >> 3;
+        asked_line = screen_y;
+        asked_entry = *out_entry;
         if (tile_is_blank(bus, *out_entry, control)) {
             const int step = hardware_x < 120 ? 1 : -1;
             for (int away = 1; away <= 60; ++away) {
@@ -369,6 +388,7 @@ extern "C" int legacy_tilemap_provider(
                 }
             }
         }
+        answer = *out_entry;
     }
     return gba::kWsTilemapReplace;
 }

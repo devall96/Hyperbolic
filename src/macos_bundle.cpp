@@ -98,16 +98,20 @@ void sync_shipped_files(const fs::path& resources, const fs::path& data) {
 
     // Replace the mod packages the app ships, and only those: packages the player
     // added stay. The list says what earlier versions put there, so a preloaded
-    // mod that is no longer shipped goes too.
+    // mod that is no longer shipped goes too. Each line is ID/VERSION: another
+    // version of the same mod is the player's.
     const fs::path shipped = resources / "mods" / "packages", list = data / "mods" / ".shipped";
     std::string names = read_all(list), now;
     for (auto it = fs::directory_iterator(shipped, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
-        now += it->path().filename().string() + "\n";
+        for (auto v = fs::directory_iterator(it->path(), ec); !ec && v != fs::directory_iterator(); v.increment(ec))
+            now += it->path().filename().string() + "/" + v->path().filename().string() + "\n";
     names += "\n" + now;
     for (std::size_t at = 0; at < names.size();) {
         const std::size_t end = std::min(names.find('\n', at), names.size());
         const std::string name = names.substr(at, end - at);
-        if (!name.empty() && name[0] != '.' && name.find('/') == std::string::npos)
+        const std::size_t slash = name.find('/');
+        if (slash != std::string::npos && slash > 0 && slash + 1 < name.size() && name[0] != '.' &&
+            name[slash + 1] != '.' && name.find('/', slash + 1) == std::string::npos)
             fs::remove_all(data / "mods" / "packages" / name, ec);
         at = end + 1;
     }

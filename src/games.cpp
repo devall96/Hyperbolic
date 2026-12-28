@@ -25,7 +25,8 @@ void fit_narrow_scene(gbarecomp::ViewGeometry* geometry, int, int) {
     const auto rank = [](int width) { return width == 0 ? 481 : width; };
     asked = now == wanted ? asked + 1 : 0;
     wanted = now;
-    if (rank(now) >= rank(shown) || asked >= 6) shown = now;
+    // (The engine asks twice per frame.)
+    if (rank(now) >= rank(shown) || asked >= 12) shown = now;
     const int width = shown;
     if (width >= 240 && static_cast<std::uint32_t>(width) < geometry->width)
         *geometry = gbarecomp::resolve_view_geometry(width, 480, false, 480);

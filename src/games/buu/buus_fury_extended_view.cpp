@@ -952,8 +952,8 @@ int hud_inset(gba::GbaBus* bus) {
 // (Hyperbolic addition.) Weather such as rain is a layer without a field map,
 // drawn half transparent over the scene and made to repeat every 256 pixels,
 // just as the hardware does. In the wide picture it goes on repeating over the
-// added margins, as far as the map reaches. Opaque layers without a map (text,
-// menus) stay as they are.
+// added margins, as far as the map reaches. For opaque layers without a map see
+// is_endless_layer.
 bool is_weather_layer(gba::GbaBus* bus, int bg) {
     if (g_field_objects[bg]) return false;
     const unsigned blend = bus->io().read16(0x050u);
@@ -964,25 +964,41 @@ bool is_weather_layer(gba::GbaBus* bus, int bg) {
 // under a flying airship: it belongs to no map object and scrolls by itself, so
 // it repeats every 256 pixels and goes on to the edges of the view.
 bool is_endless_layer(gba::GbaBus* bus, int bg) {
-    if (g_field_objects[bg] || is_weather_layer(bus, bg)) return false;
+    if (g_field_objects[bg] || !g_endless_resources[static_cast<std::size_t>(bg)] ||
+        is_weather_layer(bus, bg)) return false;
     return std::any_of(std::begin(g_field_objects), std::end(g_field_objects),
                        [](std::uint32_t object) { return object != 0u; });
 }
 
 // Whether such a pattern is really drawn: then there is no bar beside the map.
 bool fills_beside_map(gba::GbaBus* bus) {
+    static std::uint64_t asked = std::numeric_limits<std::uint64_t>::max();
+    static unsigned long long epoch = 0;
+    static bool answer = false;
+    const auto* ppu = gbarecomp::active_ppu();
+    const std::uint64_t frame = ppu ? ppu->frame_count() : 0;
+    if (frame == asked && epoch == g_runtime_state_epoch) return answer;
+    asked = frame;
+    epoch = g_runtime_state_epoch;
+    answer = false;
     const unsigned control = bus->io().read16(0x000u);
     for (int bg = 0; bg < 4; ++bg) {
         if ((control & (0x0100u << bg)) == 0u || !is_endless_layer(bus, bg)) continue;
         const std::uint8_t* map = bus->vram_ptr() + 0xE000u + static_cast<unsigned>(bg) * 0x800u;
         for (unsigned at = 0; at < 0x800u; at += 2u)
-            if (map[at] != 0u || (map[at + 1u] & 3u) != 0u) return true;
+            if (map[at] != 0u || (map[at + 1u] & 3u) != 0u) return answer = true;
     }
-    return false;
+    return answer;
 }
 
 // The part of the wide picture the map covers, in output columns.
+bool fills_beside_map(gba::GbaBus* bus);
 void map_columns(gba::GbaBus* bus, int* out_left, int* out_right) {
+    if (fills_beside_map(bus)) {   // no edge: the view is full
+        *out_left = 0;
+        *out_right = 240 + static_cast<int>(g_ws_extra_left + g_ws_extra_right);
+        return;
+    }
     int left = std::numeric_limits<int>::max();
     int right = std::numeric_limits<int>::min();
     for (int bg = 0; bg < 4; ++bg) {
@@ -1108,8 +1124,13 @@ constexpr std::uint32_t kBuildingWidthPc = 0x0800CC24u;
 constexpr int kAnyWidth = 1024;
 constexpr std::uint32_t kFlyingCamera = 0x030019A4u;
 std::uint32_t g_margin_building = 0;
+std::uint64_t flying_frame() {
+    const auto* ppu = gbarecomp::active_ppu();
+    return ppu ? ppu->frame_count() : 0;
+}
 // Where the buildings in the right margin were put, for the widest pictures.
-std::array<std::int16_t, 32> g_right_buildings{};
+struct RightBuilding { std::int16_t x = 0; std::uint64_t frame = 0; bool set = false; };
+std::array<RightBuilding, 32> g_right_buildings{};
 std::size_t g_right_buildings_cursor = 0;
 
 // The left edge a building's picture has on the screen, as at 0x0802F1C6 and
@@ -1192,7 +1213,8 @@ int flying_building_read(gba::GbaBus* bus, std::uint32_t pc, std::uint32_t addre
             return 1;
         }
         if (right)
-            g_right_buildings[g_right_buildings_cursor++ % g_right_buildings.size()] = static_cast<std::int16_t>(x);
+            g_right_buildings[g_right_buildings_cursor++ % g_right_buildings.size()] =
+                {static_cast<std::int16_t>(x), flying_frame(), true};
         *out_value = original + static_cast<std::uint32_t>(kAnyWidth - (right ? 512 : 0));
         return 1;
     }
@@ -1347,7 +1369,9 @@ int flying_obj_x(std::uint16_t attr0, std::uint16_t attr1, std::uint16_t attr2, 
     bool plain = x < right;
     if (plain && x >= 256 && x - 512 + width > -static_cast<int>(g_ws_extra_left)) {
         // Only the widest pictures leave both possible.
-        plain = std::find(g_right_buildings.begin(), g_right_buildings.end(), x) != g_right_buildings.end();
+        const std::uint64_t now = flying_frame();
+        plain = std::any_of(g_right_buildings.begin(), g_right_buildings.end(), [=](const RightBuilding& b) {
+            return b.set && b.x == x && b.frame <= now && now - b.frame <= 2u; });
     }
     *out_x = plain ? x : x - 512;
     return 1;
