@@ -606,6 +606,44 @@ extern "C" int legacy2_tilemap_provider(
     return gba::kWsTilemapReplace;
 }
 
+// (Hyperbolic addition.) Text boxes are built from the largest object sizes
+// (64x64, 32x64), scaled as they open, in 8-bit colour and in front of
+// everything. They belong to the screen and do not move with the field.
+bool is_text_box_piece(std::uint16_t attr0, std::uint16_t attr1,
+                       std::uint16_t attr2) {
+    return (attr0 & 0x2300u) == 0x2100u && (attr1 >> 14) == 3u &&
+        (attr2 & 0x0C00u) == 0u;
+}
+
+// (Hyperbolic addition.) The health strip is three 8-bit pieces at y=8 and
+// x=8, 40 and 56 whose tiles follow each other. Its first tile differs from
+// scene to scene (0x268 in some, 0x358 in the opening area), so it is
+// recognised by the complete group and not by fixed tile numbers.
+bool is_health_strip_piece(const gba::GbaBus* bus, std::uint16_t attr0,
+                           std::uint16_t attr1, std::uint16_t attr2) {
+    struct Piece { std::uint16_t attr0, attr1; unsigned tile_offset; };
+    static constexpr Piece kPieces[] = {
+        {0x6008u, 0x8008u, 0u}, {0x2008u, 0x4028u, 16u}, {0x6008u, 0x8038u, 24u}};
+    const unsigned graphic = attr2 & 0x0FFFu;
+    const Piece* own = nullptr;
+    for (const Piece& piece : kPieces)
+        if (piece.attr0 == attr0 && piece.attr1 == attr1) own = &piece;
+    if (!own || (graphic & 0x03FFu) < own->tile_offset) return false;
+    const unsigned first = graphic - own->tile_offset;
+    const std::uint8_t* oam = bus->oam_ptr();
+    unsigned found = 0;
+    for (unsigned slot = 0; slot < 128; ++slot) {
+        const std::uint8_t* entry = oam + slot * 8;
+        const unsigned a0 = entry[0] | (entry[1] << 8);
+        const unsigned a1 = entry[2] | (entry[3] << 8);
+        const unsigned a2 = (entry[4] | (entry[5] << 8)) & 0x0FFFu;
+        for (unsigned i = 0; i < 3u; ++i)
+            if (a0 == kPieces[i].attr0 && a1 == kPieces[i].attr1 &&
+                a2 == first + kPieces[i].tile_offset) found |= 1u << i;
+    }
+    return found == 7u;
+}
+
 extern "C" int legacy2_obj_x_provider(
     int oam_index, std::uint16_t attr0, std::uint16_t attr1,
     std::uint16_t attr2, int* out_x) {
@@ -621,10 +659,11 @@ extern "C" int legacy2_obj_x_provider(
     // treating the first eleven slots as overlays.
     const unsigned tile = attr2 & 0x03FFu;
     const bool health = x < 96 && y < 32 &&
-        (tile == 0x268u || tile == 0x278u || tile == 0x280u);
+        (tile == 0x268u || tile == 0x278u || tile == 0x280u ||
+         is_health_strip_piece(bus, attr0, attr1, attr2));
     const bool area_name = y >= 112 && y <= 160 &&
         tile >= 0x1F0u && tile <= 0x260u;
-    if (health || area_name) {
+    if (health || area_name || is_text_box_piece(attr0, attr1, attr2)) {
         *out_x = health ? x - static_cast<int>(g_ws_extra_left) : x;
         return 1;
     }

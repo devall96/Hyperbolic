@@ -1,5 +1,7 @@
 #include "legacy_extended_view.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 
@@ -14,18 +16,34 @@ extern "C" unsigned g_ws_extra_right;
 namespace legacy {
 namespace {
 
-// Each overworld plane retains four authored 30x20 screens in EWRAM. The
-// game's renderer stitches a camera-sized window from these 2x2 sources into
-// the 32x32 hardware rings at 0x0202A5DC/AE00/B624. Sampling these sources
-// avoids the 256px alias seam that merely accepting the wrapped ring creates.
+// (Hyperbolic change: the field code below reads the game's complete map
+// instead of only the loaded part, and frames the view at the map's edges.)
+//
+// A map is a grid of authored 30x20-tile screens. Its descriptor (pointer at
+// 0x03000600) starts with the grid's columns and rows as halfwords and holds,
+// from +0x20, one table of ROM pointers per plane, row by row; a null pointer
+// is an empty screen. The game copies the 2x2 screens around its camera into
+// EWRAM (column and row of the first at 0x03004638) and swaps them whenever
+// the camera crosses a screen border. Those copies are preferred, since the
+// game may have changed them; every other screen comes from the ROM. Sampling
+// only the copies left the margins empty near each border.
+constexpr std::uint32_t kMapPointer = 0x03000600u;
+constexpr std::uint32_t kCamera = 0x03000608u;
+constexpr std::uint32_t kLoadedWindow = 0x03004634u;
+constexpr int kMaxMapScreens = 64;
 constexpr std::uint32_t kFieldSources[4] = {
     0u, 0x02000000u, 0x020012C0u, 0x02002580u,
 };
 constexpr int kScreenTilesWide = 30;
 constexpr int kScreenTilesHigh = 20;
-constexpr int kFieldTilesWide = 60;
-constexpr int kFieldTilesHigh = 40;
 constexpr std::uint32_t kScreenBytes = 0x4B0u;
+
+struct Map {
+    std::uint32_t planes[4] = {};
+    int columns = 0, rows = 0;
+    int loaded_column = 0, loaded_row = 0;
+    int loaded_columns = 0, loaded_rows = 0;
+};
 
 struct FieldFrame {
     gba::GbaBus* bus = nullptr;
@@ -33,6 +51,8 @@ struct FieldFrame {
     int camera_x = 0;
     int camera_y = 0;
     bool valid = false;
+    int shift = 0;
+    Map map;
 };
 
 FieldFrame g_field;
@@ -47,6 +67,68 @@ std::uint16_t ewram16(gba::GbaBus* bus, std::uint32_t address) {
     const std::uint8_t* p = bus->ewram_ptr() + address - 0x02000000u;
     return static_cast<std::uint16_t>(p[0]) |
         static_cast<std::uint16_t>(p[1] << 8);
+}
+
+std::uint32_t le(const std::uint8_t* p, unsigned bytes) {
+    std::uint32_t value = 0;
+    for (unsigned i = 0; i < bytes; ++i)
+        value |= static_cast<std::uint32_t>(p[i]) << (8u * i);
+    return value;
+}
+
+std::uint32_t iwram(gba::GbaBus* bus, std::uint32_t address, unsigned bytes) {
+    return le(bus->iwram_ptr() + address - 0x03000000u, bytes);
+}
+
+int iwram_s16(gba::GbaBus* bus, std::uint32_t address) {
+    return static_cast<std::int16_t>(iwram(bus, address, 2u));
+}
+
+// `bytes` readable bytes at a ROM address, or null.
+const std::uint8_t* rom_at(gba::GbaBus* bus, std::uint32_t address,
+                           std::size_t bytes) {
+    if (address < 0x08000000u) return nullptr;
+    const std::size_t offset = address - 0x08000000u;
+    if (offset > bus->rom_size() || bytes > bus->rom_size() - offset) return nullptr;
+    return bus->rom_ptr() + offset;
+}
+
+bool read_map(gba::GbaBus* bus, Map* map) {
+    if (!bus) return false;
+    const std::uint8_t* head = rom_at(bus, iwram(bus, kMapPointer, 4u), 0x2Cu);
+    if (!head) return false;
+    map->columns = static_cast<std::int16_t>(le(head, 2u));
+    map->rows = static_cast<std::int16_t>(le(head + 2, 2u));
+    if (map->columns < 1 || map->columns > kMaxMapScreens ||
+        map->rows < 1 || map->rows > kMaxMapScreens ||
+        // The same size again in tiles: a cheap check that this is a map.
+        le(head + 4, 2u) != static_cast<unsigned>(map->columns * kScreenTilesWide) ||
+        le(head + 6, 2u) != static_cast<unsigned>(map->rows * kScreenTilesHigh)) {
+        return false;
+    }
+    const std::size_t table =
+        static_cast<std::size_t>(map->columns) * map->rows * 4u;
+    for (unsigned plane = 0; plane < 3u; ++plane) {
+        map->planes[plane + 1u] = le(head + 0x20 + plane * 4u, 4u);
+        if (!rom_at(bus, map->planes[plane + 1u], table)) return false;
+    }
+    map->loaded_columns = static_cast<int>(iwram(bus, kLoadedWindow, 1u));
+    map->loaded_rows = static_cast<int>(iwram(bus, kLoadedWindow + 1u, 1u));
+    map->loaded_column = iwram_s16(bus, kLoadedWindow + 4u);
+    map->loaded_row = iwram_s16(bus, kLoadedWindow + 6u);
+    return true;
+}
+
+// How far the native picture moves inside the wide one so that the view stays
+// on the map. Zero wherever the map continues on both sides.
+int view_shift(const Map& map, int camera_x) {
+    const int left = static_cast<int>(g_ws_extra_left);
+    const int right = static_cast<int>(g_ws_extra_right);
+    const int minimum = left - camera_x;
+    const int maximum = map.columns * kScreenTilesWide * 8 - 240 - right - camera_x;
+    if (minimum > maximum) return 0;
+    if (minimum > 0) return minimum;
+    return maximum < 0 ? maximum : 0;
 }
 
 bool is_overworld(gba::GbaBus* bus) {
@@ -68,22 +150,37 @@ bool is_overworld(gba::GbaBus* bus) {
     return true;
 }
 
-std::uint16_t field_entry(gba::GbaBus* bus, int bg, int tile_x, int tile_y) {
-    if (!bus || bg < 1 || bg > 3 || tile_x < 0 ||
-        tile_x >= kFieldTilesWide || tile_y < 0 ||
-        tile_y >= kFieldTilesHigh) {
-        return 0;
+// Outside the map: false.
+bool field_entry(gba::GbaBus* bus, const Map& map, int bg,
+                 int tile_x, int tile_y, std::uint16_t* out) {
+    if (bg < 1 || bg > 3 || tile_x < 0 || tile_y < 0) return false;
+    const int column = tile_x / kScreenTilesWide;
+    const int row = tile_y / kScreenTilesHigh;
+    if (column >= map.columns || row >= map.rows) return false;
+    const std::uint32_t offset = static_cast<std::uint32_t>(
+        ((tile_y % kScreenTilesHigh) * kScreenTilesWide +
+         tile_x % kScreenTilesWide) * 2);
+
+    const int x = column - map.loaded_column;
+    const int y = row - map.loaded_row;
+    if (x >= 0 && x < std::min(map.loaded_columns, 2) &&
+        y >= 0 && y < std::min(map.loaded_rows, 2)) {
+        *out = ewram16(bus, kFieldSources[bg] +
+            static_cast<std::uint32_t>(y * 2 + x) * kScreenBytes + offset);
+        return true;
     }
-    const int screen_x = tile_x / kScreenTilesWide;
-    const int screen_y = tile_y / kScreenTilesHigh;
-    const int screen = screen_y * 2 + screen_x;
-    const int local_x = tile_x % kScreenTilesWide;
-    const int local_y = tile_y % kScreenTilesHigh;
-    return ewram16(
-        bus, kFieldSources[bg] + static_cast<std::uint32_t>(screen) *
-            kScreenBytes +
-            static_cast<std::uint32_t>(
-                (local_y * kScreenTilesWide + local_x) * 2));
+    const std::uint8_t* slot = rom_at(bus, map.planes[bg] +
+        static_cast<std::uint32_t>(row * map.columns + column) * 4u, 4u);
+    if (!slot) return false;
+    const std::uint32_t screen = le(slot, 4u);
+    if (screen == 0u) {
+        *out = 0u;
+        return true;
+    }
+    const std::uint8_t* tiles = rom_at(bus, screen, kScreenBytes);
+    if (!tiles) return false;
+    *out = static_cast<std::uint16_t>(le(tiles + offset, 2u));
+    return true;
 }
 
 std::uint16_t hardware_entry(
@@ -113,55 +210,59 @@ void resolve_field_camera(gba::GbaBus* bus, int screen_y) {
     if (!new_frame) return;
 
     g_field.valid = false;
-    if (!g_ws_active || !is_overworld(bus)) return;
+    g_field.shift = 0;
+    Map map;
+    if (!g_ws_active || !is_overworld(bus) || !read_map(bus, &map)) return;
 
-    const int phase_x = bus->io().read16(0x014u) & 7;
-    const int phase_y = bus->io().read16(0x016u) & 7;
+    // The scroll registers hold what this picture shows, but only their low
+    // eight bits matter to the 256-pixel ring. The game's camera supplies the
+    // rest; it can already be a step ahead, so take the nearest match.
+    const auto nearest = [](int camera, int scroll) {
+        return camera + static_cast<std::int8_t>(
+            static_cast<std::uint8_t>(scroll - camera));
+    };
+    const int camera_x = nearest(iwram_s16(bus, kCamera), bus->io().read16(0x014u));
+    const int camera_y = nearest(iwram_s16(bus, kCamera + 2u), bus->io().read16(0x016u));
+
+    // Draw margins only while the map agrees with what is on the screen.
     constexpr int probes_x[] = {4, 44, 84, 124, 164, 204, 236};
     constexpr int probes_y[] = {4, 36, 68, 100, 132, 156};
-    int best_score = -1;
-    int best_x = 0;
-    int best_y = 0;
-
-    // Resolve the absolute 2x2-map window from the live center. Repeated blank
-    // tiles are made harmless by scoring all three planes at distributed
-    // points and requiring a substantial multi-layer match.
-    for (int tile_origin_y = 0;
-         tile_origin_y <= kFieldTilesHigh - kScreenTilesHigh;
-         ++tile_origin_y) {
-        for (int tile_origin_x = 0;
-             tile_origin_x <= kFieldTilesWide - kScreenTilesWide;
-             ++tile_origin_x) {
-            const int camera_x = tile_origin_x * 8 + phase_x;
-            const int camera_y = tile_origin_y * 8 + phase_y;
-            int score = 0;
-            for (int y : probes_y) {
-                for (int x : probes_x) {
-                    const int tx = (camera_x + x) >> 3;
-                    const int ty = (camera_y + y) >> 3;
-                    for (int bg = 1; bg <= 3; ++bg) {
-                        if (field_entry(bus, bg, tx, ty) ==
-                            hardware_entry(bus, bg, x, y)) {
-                            ++score;
-                        }
-                    }
+    int score = 0;
+    int probes = 0;
+    for (int y : probes_y) {
+        for (int x : probes_x) {
+            for (int bg = 1; bg <= 3; ++bg) {
+                std::uint16_t entry = 0;
+                ++probes;
+                if (camera_x + x >= 0 && camera_y + y >= 0 &&
+                    field_entry(bus, map, bg, (camera_x + x) >> 3,
+                                (camera_y + y) >> 3, &entry) &&
+                    entry == hardware_entry(bus, bg, x, y)) {
+                    ++score;
                 }
-            }
-            if (score > best_score) {
-                best_score = score;
-                best_x = camera_x;
-                best_y = camera_y;
             }
         }
     }
-    constexpr int kProbeCount =
-        static_cast<int>(sizeof(probes_x) / sizeof(probes_x[0])) *
-        static_cast<int>(sizeof(probes_y) / sizeof(probes_y[0])) * 3;
-    if (best_score >= kProbeCount * 3 / 4) {
-        g_field.camera_x = best_x;
-        g_field.camera_y = best_y;
+    if (score >= probes * 3 / 4) {
+        g_field.map = map;
+        g_field.camera_x = camera_x;
+        g_field.camera_y = camera_y;
+        g_field.shift = view_shift(map, camera_x);
         g_field.valid = true;
     }
+}
+
+// Moves the three field planes together at the map's edges. BG0 (HUD and
+// text boxes) is not in the layer mask and stays centred.
+extern "C" int legacy_bg_x_provider(
+    int bg, int output_x, int screen_y, int* out_hardware_x) {
+    gba::GbaBus* bus = active_bus();
+    if (!out_hardware_x || bg < 1 || bg > 3) return 0;
+    resolve_field_camera(bus, screen_y);
+    if (!g_field.valid || g_field.shift == 0) return 0;
+    *out_hardware_x =
+        output_x - static_cast<int>(g_ws_extra_left) + g_field.shift;
+    return 1;
 }
 
 extern "C" int legacy_tilemap_provider(
@@ -176,11 +277,9 @@ extern "C" int legacy_tilemap_provider(
     const int world_x = g_field.camera_x + hardware_x;
     const int world_y = g_field.camera_y + screen_y;
     if (world_x < 0 || world_y < 0 ||
-        world_x >= kFieldTilesWide * 8 ||
-        world_y >= kFieldTilesHigh * 8) {
+        !field_entry(bus, g_field.map, bg, world_x >> 3, world_y >> 3, out_entry)) {
         return gba::kWsTilemapUnavailable;
     }
-    *out_entry = field_entry(bus, bg, world_x >> 3, world_y >> 3);
     return gba::kWsTilemapReplace;
 }
 
@@ -221,8 +320,19 @@ extern "C" int legacy_hud_obj_x_provider(
     // The widened clip guarantees that no submitted world OBJ lies in the
     // unused gap between the right and left ranges, making this unambiguous
     // without depending on actor types, OAM slots, or scene-specific tables.
-    const int widened_right = 240 + static_cast<int>(g_ws_extra_right);
-    *out_x = x <= widened_right ? x : x - 512;
+    //
+    // At the map's edges world objects move with the field; the speaker's
+    // portrait in a dialogue belongs to the text box and stays with it.
+    const bool portrait = oam_index == 0 && y == 24 && (x == 16 || x == 192) &&
+        (attr0 >> 14) == 0u && (attr1 >> 14) == 2u && priority == 0u && palette == 7u;
+    if (portrait) {
+        *out_x = x;
+        return 1;
+    }
+    const int shift = g_field.valid ? g_field.shift : 0;
+    const int widened_right =
+        240 + static_cast<int>(g_ws_extra_right) + shift;
+    *out_x = (x <= widened_right ? x : x - 512) - shift;
     return 1;
 }
 
@@ -238,20 +348,25 @@ extern "C" int legacy_hud_obj_x_provider(
 extern "C" int legacy_view_rom_read16(
     std::uint32_t address, std::uint16_t original,
     std::uint16_t* out_value) {
-    if (!out_value || !g_ws_active) return 0;
+    if (!out_value || !g_ws_active ||
+        address < 0x08011E14u || address > 0x08011E20u) return 0;
+    Map map;
+    gba::GbaBus* bus = active_bus();
+    const int shift = is_overworld(bus) && read_map(bus, &map)
+        ? view_shift(map, iwram_s16(bus, kCamera)) : 0;
 
     switch (address) {
         case 0x08011E14u:
         case 0x08011E1Cu:
             if (original != 0u) return 0;
             *out_value = static_cast<std::uint16_t>(
-                -static_cast<std::int32_t>(g_ws_extra_left));
+                shift - static_cast<std::int32_t>(g_ws_extra_left));
             return 1;
         case 0x08011E18u:
         case 0x08011E20u:
             if (original != 240u) return 0;
             *out_value = static_cast<std::uint16_t>(
-                240u + g_ws_extra_right);
+                240 + static_cast<std::int32_t>(g_ws_extra_right) + shift);
             return 1;
         default:
             return 0;
@@ -260,20 +375,25 @@ extern "C" int legacy_view_rom_read16(
 
 }  // namespace
 
+// A single-screen room has nothing beside it: it gets the native picture with
+// black bars. Two screens already fill the widest view (480 pixels). The rule
+// must not look at the current margins, which this answer switches off.
 bool has_authored_view() {
-    return is_overworld(active_bus());
+    gba::GbaBus* bus = active_bus();
+    Map map;
+    return is_overworld(bus) && read_map(bus, &map) && map.columns >= 2;
 }
 
 void install_extended_view(std::uint32_t, std::uint32_t) {
     g_field = {};
     gba::g_ws_tilemap_provider = &legacy_tilemap_provider;
     gba::g_ws_authored_margin_layers = 1;
-    gba::g_ws_bg_x_provider = nullptr;
-    gba::g_ws_bg_x_provider_layers = 0;
+    gba::g_ws_bg_x_provider = &legacy_bg_x_provider;
+    gba::g_ws_bg_x_provider_layers = (1u << 1) | (1u << 2) | (1u << 3);
     gba::g_ws_obj_attr_x_provider = &legacy_hud_obj_x_provider;
     gba::g_rom_read16_override = &legacy_view_rom_read16;
     std::fprintf(stderr,
-        "[legacy:view] authored 60x40-tile field maps + edge HUD + adaptive "
+        "[legacy:view] authored map grid + edge framing + edge HUD + adaptive "
         "world OBJ clipping enabled\n");
 }
 
