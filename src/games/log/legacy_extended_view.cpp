@@ -1,6 +1,7 @@
 #include "legacy_extended_view.h"
 
 #include <algorithm>
+#include <iterator>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -252,12 +253,48 @@ void resolve_field_camera(gba::GbaBus* bus, int screen_y) {
     }
 }
 
+// While Goku flies, a counter takes the place of the health bar: a little ball,
+// 16x16 at native X=6, and beside it a box with the points left, drawn on BG0
+// like the text boxes. Both go to the corner of the wide view.
+constexpr int kCounterColumns = 88;   // the box ends before this native column
+constexpr int kCounterRows = 32;
+bool is_flight_ball(std::uint16_t attr0, std::uint16_t attr1, std::uint16_t attr2) {
+    return (attr0 & 0xFF00u) == 0x0000u && ((attr0 & 0xFFu) <= 12u || (attr0 & 0xFFu) >= 224u) &&
+        attr1 == 0x4006u && ((attr2 >> 10) & 3u) == 1u;
+}
+bool flight_counter_shown(const gba::GbaBus* bus) {
+    const std::uint8_t* oam = bus->oam_ptr();
+    for (unsigned slot = 0; slot < 8u; ++slot) {
+        const std::uint8_t* entry = oam + slot * 8u;
+        if (is_flight_ball(static_cast<std::uint16_t>(entry[0] | (entry[1] << 8)),
+                           static_cast<std::uint16_t>(entry[2] | (entry[3] << 8)),
+                           static_cast<std::uint16_t>(entry[4] | (entry[5] << 8)))) return true;
+    }
+    return false;
+}
+
 // Moves the three field planes together at the map's edges. BG0 (HUD and
 // text boxes) is not in the layer mask and stays centred.
 extern "C" int legacy_bg_x_provider(
     int bg, int output_x, int screen_y, int* out_hardware_x) {
     gba::GbaBus* bus = active_bus();
-    if (!out_hardware_x || bg < 1 || bg > 3) return 0;
+    if (!out_hardware_x || bg < 0 || bg > 3) return 0;
+    if (bg == 0) {
+        static int line = -1;
+        static bool counter = false;
+        if (screen_y >= kCounterRows) return 0;
+        if (output_x == 0 || line != screen_y) {
+            line = screen_y;
+            counter = bus && g_ws_active && is_overworld(bus) && flight_counter_shown(bus);
+        }
+        if (!counter || g_ws_extra_left == 0u) return 0;
+        const int x = output_x - static_cast<int>(g_ws_extra_left);
+        if (output_x < kCounterColumns) {
+            *out_hardware_x = output_x;
+            return 1;
+        }
+        return x >= 0 && x < kCounterColumns ? -1 : 0;
+    }
     resolve_field_camera(bus, screen_y);
     if (!g_field.valid || g_field.shift == 0) return 0;
     *out_hardware_x =
@@ -283,6 +320,33 @@ extern "C" int legacy_tilemap_provider(
     return gba::kWsTilemapReplace;
 }
 
+// The health/energy group at the top left: four pieces at one height, priority 1.
+// The game changes their tiles and palettes as it needs room for other things
+// (the middle ones lost palette 14 after an item was picked up), so only the
+// complete group in its places counts.
+bool is_status_group_piece(const gba::GbaBus* bus, std::uint16_t attr0,
+                           std::uint16_t attr1, std::uint16_t attr2) {
+    struct Piece { std::uint16_t shape, attr1; };
+    static constexpr Piece kPieces[] = {
+        {0x0000u, 0x4008u}, {0x0000u, 0x4018u}, {0x4000u, 0x8028u}, {0x0000u, 0x4048u}};
+    const unsigned y = attr0 & 0xFFu;
+    const auto matches = [y](const Piece& piece, unsigned a0, unsigned a1, unsigned a2) {
+        return a0 == (piece.shape | y) && a1 == piece.attr1 && ((a2 >> 10) & 3u) == 1u;
+    };
+    if (y > 8u && y < 224u) return false;
+    if (std::none_of(std::begin(kPieces), std::end(kPieces), [&](const Piece& piece) {
+            return matches(piece, attr0, attr1, attr2); })) return false;
+    const std::uint8_t* oam = bus->oam_ptr();
+    unsigned found = 0;
+    for (unsigned slot = 0; slot < 8u; ++slot) {
+        const std::uint8_t* entry = oam + slot * 8u;
+        for (unsigned i = 0; i < 4u; ++i)
+            if (matches(kPieces[i], entry[0] | (entry[1] << 8), entry[2] | (entry[3] << 8),
+                        entry[4] | (entry[5] << 8))) found |= 1u << i;
+    }
+    return found == 15u;
+}
+
 extern "C" int legacy_hud_obj_x_provider(
     int oam_index, std::uint16_t attr0, std::uint16_t attr1,
     std::uint16_t attr2, int* out_x) {
@@ -294,7 +358,7 @@ extern "C" int legacy_hud_obj_x_provider(
 
     // The health/energy group at top-left is four pieces at Y=8 (less while it
     // slides out over the top edge) and X=8, 24,
-    // 40 and 72, priority 1, palettes 14/15. In play they are OAM 0..3.
+    // 40 and 72, priority 1. In play they are OAM 0..3.
     // During dialogue the speaker's portrait (palette 7, priority 0, at 16,24)
     // takes OAM 0 and the group moves to 1..4 with other tiles, so the group
     // is recognised by its pieces, not by its slots. (Hyperbolic change: the
@@ -304,9 +368,8 @@ extern "C" int legacy_hud_obj_x_provider(
     // the high-numbered slots near native X=216 and must remain camera-relative.
     const unsigned priority = (attr2 >> 10) & 3u;
     const unsigned palette = attr2 >> 12;
-    const bool hud_piece = oam_index >= 0 && oam_index <= 4 && (y <= 8 || y >= 224) &&
-        (x == 8 || x == 24 || x == 40 || x == 72) && priority == 1u && palette >= 14u;
-    if (hud_piece) {
+    if (oam_index >= 0 && oam_index < 8 &&
+        (is_status_group_piece(bus, attr0, attr1, attr2) || is_flight_ball(attr0, attr1, attr2))) {
         *out_x = x - static_cast<int>(g_ws_extra_left);
         return 1;
     }
@@ -396,7 +459,7 @@ void install_extended_view(std::uint32_t, std::uint32_t) {
     gba::g_ws_tilemap_provider = &legacy_tilemap_provider;
     gba::g_ws_authored_margin_layers = 1;
     gba::g_ws_bg_x_provider = &legacy_bg_x_provider;
-    gba::g_ws_bg_x_provider_layers = (1u << 1) | (1u << 2) | (1u << 3);
+    gba::g_ws_bg_x_provider_layers = 0xFu;
     gba::g_ws_obj_attr_x_provider = &legacy_hud_obj_x_provider;
     gba::g_rom_read16_override = &legacy_view_rom_read16;
     std::fprintf(stderr,
