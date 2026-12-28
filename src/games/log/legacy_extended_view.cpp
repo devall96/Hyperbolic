@@ -432,7 +432,7 @@ extern "C" int legacy_hud_obj_x_provider(
     // The health/energy group at top-left is four pieces at Y=8 (less while it
     // slides out over the top edge) and X=8, 24,
     // 40 and 72, priority 1. In play they are OAM 0..3.
-    // During dialogue the speaker's portrait (palette 7, priority 0, at 16,24)
+    // During dialogue the speaker's portrait (priority 0, at 16,24 or 192,24)
     // takes OAM 0 and the group moves to 1..4 with other tiles, so the group
     // is recognised by its pieces, not by its slots. (Hyperbolic change: the
     // original rule, OAM 0..3 with X<96 and Y<32, pulled the portrait to the
@@ -440,7 +440,6 @@ extern "C" int legacy_hud_obj_x_provider(
     // Other slots belong to world actors and props; in particular Bulma uses
     // the high-numbered slots near native X=216 and must remain camera-relative.
     const unsigned priority = (attr2 >> 10) & 3u;
-    const unsigned palette = attr2 >> 12;
     if (oam_index >= 0 && oam_index < 8 &&
         (is_status_group_piece(bus, attr0, attr1, attr2) || is_flight_ball(attr0, attr1, attr2))) {
         *out_x = x - static_cast<int>(g_ws_extra_left);
@@ -461,7 +460,7 @@ extern "C" int legacy_hud_obj_x_provider(
     // At the map's edges world objects move with the field; the speaker's
     // portrait in a dialogue belongs to the text box and stays with it.
     const bool portrait = oam_index == 0 && y == 24 && (x == 16 || x == 192) &&
-        (attr0 >> 14) == 0u && (attr1 >> 14) == 2u && priority == 0u && palette == 7u;
+        (attr0 >> 14) == 0u && (attr1 >> 14) == 2u && priority == 0u;   // each speaker has another palette
     if (portrait) {
         *out_x = x;
         return 1;
