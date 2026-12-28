@@ -970,7 +970,11 @@ bool is_endless_layer(gba::GbaBus* bus, int bg) {
                        [](std::uint32_t object) { return object != 0u; });
 }
 
+bool framed_in_black(gba::GbaBus* bus);
+
 // Whether such a pattern is really drawn: then there is no bar beside the map.
+// Not where the map frames it in black, such as the sky behind the windows of
+// an aircraft: beside the cabin the black goes on.
 bool fills_beside_map(gba::GbaBus* bus) {
     static std::uint64_t asked = std::numeric_limits<std::uint64_t>::max();
     static unsigned long long epoch = 0;
@@ -986,7 +990,7 @@ bool fills_beside_map(gba::GbaBus* bus) {
         if ((control & (0x0100u << bg)) == 0u || !is_endless_layer(bus, bg)) continue;
         const std::uint8_t* map = bus->vram_ptr() + 0xE000u + static_cast<unsigned>(bg) * 0x800u;
         for (unsigned at = 0; at < 0x800u; at += 2u)
-            if (map[at] != 0u || (map[at + 1u] & 3u) != 0u) return answer = true;
+            if (map[at] != 0u || (map[at + 1u] & 3u) != 0u) return answer = !framed_in_black(bus);
     }
     return answer;
 }
@@ -1327,7 +1331,7 @@ extern "C" int buus_fury_tilemap_provider(
 
     if (field_screen_entry(bus, bg, hardware_x, screen_y, out_entry))
         return gba::kWsTilemapReplace;
-    return is_weather_layer(bus, bg) || is_endless_layer(bus, bg)
+    return is_weather_layer(bus, bg) || (is_endless_layer(bus, bg) && fills_beside_map(bus))
         ? gba::kWsTilemapKeepWrapped : gba::kWsTilemapUnavailable;
 }
 
@@ -1574,6 +1578,29 @@ bool shows_map(gba::GbaBus* bus, int x, int y, bool faded) {
         }
     }
     return drawn;
+}
+
+// Is the map painted black along both of its sides?
+bool framed_in_black(gba::GbaBus* bus) {
+    int left = std::numeric_limits<int>::max(), right = std::numeric_limits<int>::min();
+    for (int bg = 0; bg < 4; ++bg) {
+        const std::uint32_t object = g_field_objects[bg];
+        int content_min = 0, content_max = 0;
+        if (!object || is_scenery(bus, object) ||
+            !field_content_x_bounds(bus, object, &content_min, &content_max)) continue;
+        left = std::min(left, content_min - layer_scroll_x(bus, bg));
+        right = std::max(right, content_max - layer_scroll_x(bus, bg));
+    }
+    if (left >= right) return false;
+    int black = 0;
+    for (int y = 4; y < 160; y += 8)
+        for (const int x : {left, right - 8})
+            for (int bg = 0; bg < 4; ++bg) {
+                std::uint16_t entry = 0;
+                if (g_field_objects[bg] && field_screen_entry(bus, bg, x, y, &entry) &&
+                    tile_look(bus, bg, entry, false) == TileLook::kFlat) { ++black; break; }
+            }
+    return black >= 36;   // of 40 places
 }
 
 }  // namespace
