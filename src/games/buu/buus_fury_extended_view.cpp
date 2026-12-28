@@ -49,6 +49,7 @@ std::unordered_map<std::uint32_t, std::pair<int, int>>
 int g_render_view_shift = 0;
 int g_render_view_line = -1;
 std::array<int, 4> g_render_layer_lag{};
+int g_render_map_left = 0, g_render_map_right = 0;   // the map's columns on this line, for weather
 
 struct ObjXHistory {
     std::uint16_t attr0_shape = 0;
@@ -739,9 +740,11 @@ bool field_screen_entry(
     int content_min = 0, content_max = 0;
     if (is_scenery(bus, object) &&
         field_content_x_bounds(bus, object, &content_min, &content_max) &&
-        content_max - content_min >= 256) {
-        while (world_x < content_min) world_x += 256;
-        while (world_x >= content_max) world_x -= 256;
+        content_max - content_min >= 240) {
+        // Two maps have a sky of exactly one screen: that repeats as a whole.
+        const int period = std::min(content_max - content_min, 256);
+        while (world_x < content_min) world_x += period;
+        while (world_x >= content_max) world_x -= period;
     }
     return field_entry(
         bus, object, world_x, layer_scroll_y + screen_y, out_entry);
@@ -964,13 +967,16 @@ extern "C" int buus_fury_bg_x_provider(
     // (Hyperbolic change: once per line. When the game is late it moves the
     // camera while the picture is being drawn; framing the rest of it for the
     // old position left a black strip at the edge of the map for one frame.)
-    if (screen_y != g_render_view_line) {
+    const bool new_line = screen_y != g_render_view_line;
+    if (new_line) {
         g_render_view_line = screen_y;
         g_render_view_shift = calculate_view_shift(bus);
         for (int layer = 0; layer < 4; ++layer)
             g_render_layer_lag[static_cast<std::size_t>(layer)] = layer_lag(bus, layer);
+        map_columns(bus, &g_render_map_left, &g_render_map_right);
     }
-    if (bg == 3 && output_x == 0 && screen_y == 0) {
+    // A new picture. Not tied to BG3, which a scene can switch off.
+    if (new_line && screen_y == 0) {
         g_previous_obj_x = g_current_obj_x;
         g_current_obj_x = {};
         if (++g_obj_x_generation == 0) {
@@ -986,9 +992,7 @@ extern "C" int buus_fury_bg_x_provider(
     // to every layer; each layer's own scroll already encodes its parallax.
     const int shift = g_render_view_shift;
     if (is_weather_layer(bus, bg)) {
-        int left = 0, right = 0;
-        map_columns(bus, &left, &right);
-        if (output_x < left || output_x >= right) return -1;
+        if (output_x < g_render_map_left || output_x >= g_render_map_right) return -1;
     }
     const int lag = g_render_layer_lag[static_cast<std::size_t>(bg)];
     if (shift == 0 && lag == 0)
@@ -1010,13 +1014,24 @@ extern "C" int buus_fury_tilemap_provider(
         ? gba::kWsTilemapKeepWrapped : gba::kWsTilemapUnavailable;
 }
 
-// (Hyperbolic addition.) 8-bit pieces in front of the field and level with the
-// health strip belong to the screen: the enemy's health bar, status icons. The
-// field draws nothing that far in front. What the game keeps on the right goes
-// to the right corner of the wide view.
-bool is_top_screen_piece(std::uint16_t attr0, std::uint16_t attr2) {
-    return (attr0 & 0x2300u) == 0x2000u && ((attr2 >> 10) & 3u) <= 1u &&
-        hud_height(attr0 & 0xFFu);
+// (Hyperbolic addition.) 8-bit pieces in front of the field, level with the
+// health strip and listed right beside it belong to the screen: the enemy's
+// health bar, status icons. Damage numbers are drawn as far in front, so the
+// place in the list counts too. What the game keeps on the right goes to the
+// right corner of the wide view.
+bool is_top_screen_piece(const gba::GbaBus* bus, int oam_index,
+                         std::uint16_t attr0, std::uint16_t attr2) {
+    if ((attr0 & 0x2300u) != 0x2000u || ((attr2 >> 10) & 3u) > 1u ||
+        !hud_height(attr0 & 0xFFu) || oam_index < 0) return false;
+    const std::uint8_t* oam = bus->oam_ptr();
+    for (int slot = std::max(0, oam_index - 6); slot <= std::min(127, oam_index + 6); ++slot) {
+        const std::uint8_t* entry = oam + slot * 8;
+        const unsigned height = attr0 & 0xFFu;
+        if (static_cast<unsigned>(entry[0] | (entry[1] << 8)) == (kHealthStrip[0].attr0 | height) &&
+            (entry[2] | (entry[3] << 8)) == kHealthStrip[0].attr1 &&
+            health_strip_present(bus, (entry[4] | (entry[5] << 8)) & 0x0FFFu, height)) return true;
+    }
+    return false;
 }
 
 extern "C" int buus_fury_obj_x_provider(
@@ -1045,7 +1060,7 @@ extern "C" int buus_fury_obj_x_provider(
         return 1;
     }
 
-    if (is_top_screen_piece(attr0, attr2)) {
+    if (is_top_screen_piece(bus, oam_index, attr0, attr2)) {
         const int screen_x = x < 256 ? x : x - 512;
         *out_x = screen_x >= 152 ? screen_x + static_cast<int>(g_ws_extra_right) - hud_inset(bus)
             : screen_x < 128 ? screen_x - static_cast<int>(g_ws_extra_left) + hud_inset(bus)

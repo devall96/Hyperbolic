@@ -17,7 +17,15 @@ namespace {
 // and the space beside it gets the side bars (blurred by default).
 template <int (*Width)()>
 void fit_narrow_scene(gbarecomp::ViewGeometry* geometry, int, int) {
-    const int width = Width();
+    // A flash or a fade can look like another scene for a few frames. The picture
+    // gets narrower only when that lasts; it gets wider at once.
+    static int shown = 0, wanted = 0, asked = 0;
+    const int now = Width();
+    const auto rank = [](int width) { return width == 0 ? 481 : width; };
+    asked = now == wanted ? asked + 1 : 0;
+    wanted = now;
+    if (rank(now) >= rank(shown) || asked >= 6) shown = now;
+    const int width = shown;
     if (width >= 240 && static_cast<std::uint32_t>(width) < geometry->width)
         *geometry = gbarecomp::resolve_view_geometry(width, 480, false, 480);
 }

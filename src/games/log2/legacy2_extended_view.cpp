@@ -436,7 +436,8 @@ bool field_entry(
 }
 
 int layer_scroll_x(gba::GbaBus* bus, int bg) {
-    return static_cast<int>(bus->io().read16(
+    // Signed: a camera a pixel left of the map must not read as 65535.
+    return static_cast<std::int16_t>(bus->io().read16(
         0x010u + static_cast<std::uint32_t>(bg * 4)));
 }
 
@@ -467,9 +468,9 @@ bool field_screen_entry(
     const std::uint32_t bg_io =
         0x010u + static_cast<std::uint32_t>(bg * 4);
     const int scroll_x =
-        static_cast<int>(bus->io().read16(bg_io));
+        static_cast<std::int16_t>(bus->io().read16(bg_io));
     const int scroll_y =
-        static_cast<int>(bus->io().read16(bg_io + 2u));
+        static_cast<std::int16_t>(bus->io().read16(bg_io + 2u));
     int world_x = scroll_x + hardware_x;
     // Scenery goes on past its end by repeating its last 256 pixels, one
     // authored chunk. Only the added margins ever get there.
@@ -549,7 +550,7 @@ bool field_content_x_bounds(
 
 // Where a field layer begins and ends for framing. In front of a distant view
 // a path can be narrow, with nothing but that view beside it: it then counts
-// with the whole map pieces it is drawn on, or the picture would be framed
+// with a whole map piece, or the picture would be framed
 // around the path alone. (Hyperbolic addition.)
 bool field_extent(gba::GbaBus* bus, std::uint32_t object, int* out_min, int* out_max) {
     if (!field_content_x_bounds(bus, object, out_min, out_max)) return false;
@@ -557,8 +558,9 @@ bool field_extent(gba::GbaBus* bus, std::uint32_t object, int* out_min, int* out
     for (int bg = 0; bg < 4; ++bg)
         scenery |= g_field_objects[bg] && is_scenery(bus, g_field_objects[bg]);
     if (scenery && *out_max - *out_min < 256) {
-        *out_min = *out_min / 256 * 256;
-        *out_max = (*out_max + 255) / 256 * 256;
+        // At most one piece in all, also where the path crosses a border.
+        if (*out_min / 256 == (*out_max - 1) / 256) *out_min = *out_min / 256 * 256;
+        *out_max = *out_min + 256;
     }
     return true;
 }
@@ -605,6 +607,8 @@ int calculate_view_shift(gba::GbaBus* bus) {
             else if (maximum < 0) shift = maximum;
         } else shift = minimum + (maximum - minimum) / 2;
     }
+    // Only the added margins may be used up; the game's own picture stays in view.
+    shift = std::clamp(shift, -static_cast<int>(g_ws_extra_right), static_cast<int>(g_ws_extra_left));
     g_framing_inputs = inputs;
     g_framing_shift = shift;
     g_framing_valid = true;
@@ -779,8 +783,12 @@ extern "C" int legacy2_bg_x_provider(
         output_x - static_cast<int>(g_ws_extra_left);
     const int shift = calculate_view_shift(bus);
     if (is_weather_layer(bus, bg)) {
-        int left = 0, right = 0;
-        map_columns(bus, &left, &right);
+        // Once per line: this is asked for every pixel.
+        static int line = -1, left = 0, right = 0;
+        if (output_x == 0 || line != screen_y) {
+            line = screen_y;
+            map_columns(bus, &left, &right);
+        }
         if (output_x < left || output_x >= right) return -1;
     }
     if (shift == 0)
