@@ -30,6 +30,8 @@ namespace {
 // layout and variable-bit LZ decoder below mirror the renderer at 0x08007C12
 // and the ARM routine installed at 0x03000040.
 constexpr std::uint32_t kFieldLayerVtable = 0x08049410u;
+constexpr std::uint32_t kEndlessLayerVtable = 0x080498B0u;
+constexpr std::uint32_t kSceneCamera = 0x030019A4u;
 constexpr std::uint32_t kCameraLeft = 0x030019BCu;
 constexpr std::uint32_t kCameraRight = 0x030019C4u;
 constexpr std::uint32_t kCameraX = 0x030019CCu;
@@ -51,6 +53,8 @@ std::unordered_map<std::uint32_t, std::pair<int, int>>
 int g_render_view_shift = 0;
 int g_render_view_line = -1;
 std::array<int, 4> g_render_layer_lag{};
+std::array<int, 4> g_render_layer_shift{};
+std::array<std::uint32_t, 4> g_endless_resources{};   // the speeds of endless patterns, see layer_view_shift
 int g_render_map_left = 0, g_render_map_right = 0;   // the map's columns on this line, for weather
 
 struct ObjXHistory {
@@ -606,10 +610,19 @@ void resolve_field_objects(gba::GbaBus* bus) {
 
     for (std::uint32_t& object : g_field_objects)
         object = 0u;
+    g_endless_resources = {};
     for (std::uint32_t offset = 0; offset + 0x4Cu <= 0x40000u;
          offset += 4u) {
         const std::uint32_t object = 0x02000000u + offset;
-        if (ewram32(bus, object) != kFieldLayerVtable)
+        const std::uint32_t table = ewram32(bus, object);
+        if (table == kEndlessLayerVtable) {
+            const std::uint32_t layer = ewram32(bus, object + 4u) & 0xFFu;
+            const std::uint32_t resource = ewram32(bus, object + 8u);
+            if (layer < 4u && resource >= 0x08000000u &&
+                resource - 0x08000000u + 0x1Cu < bus->rom_size())
+                g_endless_resources[layer] = resource;
+        }
+        if (table != kFieldLayerVtable)
             continue;
         const unsigned layer = ewram32(bus, object + 4u) & 0xFFu;
         if (layer < 4u &&
@@ -1191,6 +1204,44 @@ int flying_building_read(gba::GbaBus* bus, std::uint32_t pc, std::uint32_t addre
     return 0;
 }
 
+// How far a layer moves when the wide view is shifted at the edge of a map. The
+// view stands still there while the camera goes on, so each layer has to give
+// back what the camera moved it: the field all of it, a distant sky or the land
+// under an airship only its share. The game (0x08008924) places a layer at
+// (speed * camera + offset + time * drift) >> 10; keeping what that rounds off
+// makes the layer stand still and not tremble by a pixel. (Hyperbolic addition.)
+int layer_view_shift(gba::GbaBus* bus, int bg, int shift) {
+    if (shift == 0) return 0;
+    const std::uint32_t object = g_field_objects[bg];
+    const std::uint32_t endless = object ? 0u : g_endless_resources[static_cast<std::size_t>(bg)];
+    if (!object && !endless) return shift;
+    const auto word = [bus](std::uint32_t address) {
+        return static_cast<std::int64_t>(static_cast<std::int32_t>(mem32(bus, address)));
+    };
+    const std::int64_t speed = object ? ewram32(bus, object + 0x3Cu) : word(endless + 4u);
+    if (speed == 1024 || speed < 0 || speed > 4096) return shift;
+    // The camera as this line shows it: what the field's register says, which
+    // the camera's own, newer value completes to more than eight bits.
+    std::int64_t camera = word(kSceneCamera + 0x18u);
+    for (int layer = 0; layer < 4; ++layer) {
+        const std::uint32_t field = g_field_objects[layer];
+        if (!field || is_scenery(bus, field)) continue;
+        const auto shown = static_cast<std::uint32_t>(register_scroll_x(bus, layer)) -
+            ewram32(bus, field + 0x34u);
+        camera += static_cast<std::int8_t>((shown - static_cast<std::uint32_t>(camera)) & 0xFFu);
+        break;
+    }
+    std::int64_t position = speed * camera;
+    if (endless) {
+        const std::int64_t drift = word(endless + 0x14u);
+        position += word(endless + 0x0Cu) + word(kSceneCamera + 0x30u) +
+            word(kSceneCamera + 0x40u) * drift;
+        // The clock may be one step ahead of the picture.
+        if (static_cast<std::int16_t>(position >> 10) != register_scroll_x(bus, bg)) position -= drift;
+    }
+    return static_cast<int>(((position & 1023) + speed * shift) >> 10);
+}
+
 extern "C" int buus_fury_bg_x_provider(
     int bg, int output_x, int screen_y, int* out_hardware_x) {
     gba::GbaBus* bus = active_bus();
@@ -1212,7 +1263,11 @@ extern "C" int buus_fury_bg_x_provider(
         g_render_view_line = screen_y;
         g_render_view_shift = calculate_view_shift(bus);
         for (int layer = 0; layer < 4; ++layer)
+        {
             g_render_layer_lag[static_cast<std::size_t>(layer)] = layer_lag(bus, layer);
+            g_render_layer_shift[static_cast<std::size_t>(layer)] =
+                layer_view_shift(bus, layer, g_render_view_shift);
+        }
         map_columns(bus, &g_render_map_left, &g_render_map_right);
     }
     // A new picture. Not tied to BG3, which a scene can switch off.
@@ -1228,9 +1283,8 @@ extern "C" int buus_fury_bg_x_provider(
     }
 
     // This is placement of the native viewport within a wider host surface,
-    // not movement of the guest camera. Apply one screen-space displacement
-    // to every layer; each layer's own scroll already encodes its parallax.
-    const int shift = g_render_view_shift;
+    // not movement of the guest camera.
+    const int shift = g_render_layer_shift[static_cast<std::size_t>(bg)];
     if (is_weather_layer(bus, bg)) {
         if (output_x < g_render_map_left || output_x >= g_render_map_right) return -1;
     }
@@ -1582,6 +1636,8 @@ void install_extended_view(std::uint32_t, std::uint32_t) {
     g_render_view_shift = 0;
     g_render_view_line = -1;
     g_render_layer_lag = {};
+    g_render_layer_shift = {};
+    g_endless_resources = {};
     g_previous_obj_x = {};
     g_current_obj_x = {};
     g_actor_history = {};

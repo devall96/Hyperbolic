@@ -799,6 +799,23 @@ extern "C" int legacy2_affine_map_provider(
     return 1;
 }
 
+// How far a layer moves when the wide view is shifted at the edge of a map. The
+// view stands still there while the camera goes on, so each layer has to give
+// back what the camera moved it: the field all of it, distant scenery only its
+// share (its speed is the resource's +0x04, 1024 for the field). Keeping what
+// the game rounds off makes it stand still and not tremble by a pixel.
+int layer_view_shift(gba::GbaBus* bus, int bg, int shift) {
+    const std::uint32_t object = g_field_objects[bg];
+    if (shift == 0 || !object || !is_scenery(bus, object)) return shift;
+    const int speed = static_cast<int>(mem32(bus, ewram32(bus, object + 0x10u) + 0x04u));
+    if (speed < 0 || speed > 4096) return shift;
+    for (int layer = 0; layer < 4; ++layer) {
+        if (!g_field_objects[layer] || is_scenery(bus, g_field_objects[layer])) continue;
+        return ((speed * layer_scroll_x(bus, layer) & 1023) + speed * shift) >> 10;
+    }
+    return shift;
+}
+
 extern "C" int legacy2_bg_x_provider(
     int bg, int output_x, int screen_y, int* out_hardware_x) {
     gba::GbaBus* bus = active_bus();
@@ -821,7 +838,12 @@ extern "C" int legacy2_bg_x_provider(
     }
     if (shift == 0)
         return 0;
-    *out_hardware_x = hardware_x + shift;
+    static int shift_line[4] = {-1, -1, -1, -1}, layer_shift[4] = {};
+    if (output_x == 0 || shift_line[bg] != screen_y) {
+        shift_line[bg] = screen_y;
+        layer_shift[bg] = layer_view_shift(bus, bg, shift);
+    }
+    *out_hardware_x = hardware_x + layer_shift[bg];
     return 1;
 }
 
@@ -851,7 +873,8 @@ int legacy2_bg_x_row_provider(int bg, int screen_y, int out_width,
         }
         return count;
     }
-    const int shift = is_overworld(bus) ? calculate_view_shift(bus) : 0;
+    const int shift = is_overworld(bus)
+        ? layer_view_shift(bus, bg, calculate_view_shift(bus)) : 0;
     const int action = shift ? 1 : 0;
     if (bus && is_overworld(bus) && is_weather_layer(bus, bg)) {
         int left = 0, right = 0;
