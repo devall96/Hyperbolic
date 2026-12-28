@@ -573,13 +573,13 @@ bool field_object_valid(
     }
     const std::uint32_t resource = ewram32(bus, object + 8u);
     // +0x3C/+0x40 are 10-bit fixed-point parallax scales copied from
-    // resource+0x04/+0x08 (1024 = 1x), not field dimensions.
+    // resource+0x04/+0x08 (1024 = 1x), not field dimensions. Zero is a layer
+    // that does not follow the camera that way, such as a shadow sweeping past.
     const std::uint32_t scale_x = ewram32(bus, object + 0x3Cu);
     const std::uint32_t scale_y = ewram32(bus, object + 0x40u);
     return resource >= 0x08000000u &&
         resource - 0x08000000u + 0x18u < bus->rom_size() &&
-        scale_x > 0u && scale_x <= 4096u &&
-        scale_y > 0u && scale_y <= 4096u;
+        scale_x <= 4096u && scale_y <= 4096u;
 }
 
 void resolve_field_objects(gba::GbaBus* bus) {
@@ -708,6 +708,7 @@ bool field_entry(
 }
 
 bool is_scenery(gba::GbaBus* bus, std::uint32_t object);
+bool is_far_scenery(gba::GbaBus* bus, std::uint32_t object);
 bool field_content_x_bounds(
     gba::GbaBus* bus, std::uint32_t object,
     int* out_min_x, int* out_max_x);
@@ -738,7 +739,7 @@ bool field_screen_entry(
     // last 256 pixels, the width of one authored chunk. Only the added margins
     // ever get here; the game's own 240 pixels always lie inside.
     int content_min = 0, content_max = 0;
-    if (is_scenery(bus, object) &&
+    if (is_far_scenery(bus, object) &&
         field_content_x_bounds(bus, object, &content_min, &content_max) &&
         content_max - content_min >= 240) {
         // Two maps have a sky of exactly one screen: that repeats as a whole.
@@ -842,6 +843,11 @@ bool field_content_x_bounds(
 // field; slower ones are scenery behind it (clouds, sky) and end elsewhere.
 bool is_scenery(gba::GbaBus* bus, std::uint32_t object) {
     return ewram32(bus, object + 0x3Cu) != 1024u;
+}
+// Slower than the field: far behind it. A faster layer passes in front, such as
+// a big shadow; it is one picture and does not go on past its end.
+bool is_far_scenery(gba::GbaBus* bus, std::uint32_t object) {
+    return ewram32(bus, object + 0x3Cu) < 1024u;
 }
 
 int calculate_view_shift(gba::GbaBus* bus) {
@@ -1117,6 +1123,12 @@ extern "C" int buus_fury_obj_x_provider(
         history.valid = true;
     }
     *out_x = world_x - view_shift;
+    // (Hyperbolic addition.) Someone waiting for a cue just beyond the original
+    // picture, where the map has already ended, would stand in the black.
+    const int first = *out_x + static_cast<int>(g_ws_extra_left);
+    const bool outside = world_x + width <= 0 || world_x >= 240;
+    if (outside && g_render_map_left < g_render_map_right &&
+        (first >= g_render_map_right || first + width <= g_render_map_left)) *out_x = -512;
     return 1;
 }
 
@@ -1247,7 +1259,7 @@ int narrow_scene_width() {
         int content_min = 0, content_max = 0;
         if (!object) continue;
         resources[bg] = ewram32(bus, object + 0x08u);
-        scenery |= is_scenery(bus, object);
+        scenery |= is_far_scenery(bus, object);
         if (is_scenery(bus, object) || !field_content_x_bounds(bus, object, &content_min, &content_max)) continue;
         const int origin = -layer_scroll_x(bus, bg);
         left = std::min(left, origin + content_min);

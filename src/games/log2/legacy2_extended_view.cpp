@@ -447,6 +447,11 @@ int layer_scroll_x(gba::GbaBus* bus, int bg) {
 bool is_scenery(gba::GbaBus* bus, std::uint32_t object) {
     return mem32(bus, ewram32(bus, object + 0x10u) + 0x04u) != 0x400u;
 }
+// Slower than the field: far behind it. A faster layer passes in front; it is
+// one picture and does not go on past its end.
+bool is_far_scenery(gba::GbaBus* bus, std::uint32_t object) {
+    return mem32(bus, ewram32(bus, object + 0x10u) + 0x04u) < 0x400u;
+}
 
 bool field_content_x_bounds(
     gba::GbaBus* bus, std::uint32_t object,
@@ -475,7 +480,7 @@ bool field_screen_entry(
     // Scenery goes on past its end by repeating its last 256 pixels, one
     // authored chunk. Only the added margins ever get there.
     int content_min = 0, content_max = 0;
-    if (is_scenery(bus, object) &&
+    if (is_far_scenery(bus, object) &&
         field_content_x_bounds(bus, object, &content_min, &content_max) &&
         content_max - content_min >= 256) {
         while (world_x < content_min) world_x += 256;
@@ -993,6 +998,18 @@ extern "C" int legacy2_obj_x_provider(
         static_cast<int>(g_ws_extra_right) + view_shift;
     const int world_x = x <= widened_right ? x : x - 512;
     *out_x = world_x - view_shift;
+    // (Hyperbolic addition.) Someone waiting for a cue just beyond the original
+    // picture, where the map has already ended, would stand in the black.
+    static constexpr int kWidths[3][4] = {{8, 16, 32, 64}, {16, 32, 32, 64}, {8, 8, 16, 32}};
+    const unsigned shape = attr0 >> 14;
+    const int width = shape > 2u ? 64
+        : kWidths[shape][attr1 >> 14] * ((attr0 & 0x0300u) == 0x0300u ? 2 : 1);
+    if (world_x + width <= 0 || world_x >= 240) {
+        int left = 0, right = 0;
+        map_columns(bus, &left, &right);
+        const int first = *out_x + static_cast<int>(g_ws_extra_left);
+        if (left < right && (first >= right || first + width <= left)) *out_x = -512;
+    }
     return 1;
 }
 
@@ -1109,7 +1126,7 @@ int narrow_scene_width() {
         int content_min = 0, content_max = 0;
         if (!object) continue;
         resources[bg] = ewram32(bus, object + 0x10u);
-        scenery |= is_scenery(bus, object);
+        scenery |= is_far_scenery(bus, object);
         if (is_scenery(bus, object) || !field_extent(bus, object, &content_min, &content_max)) continue;
         const int origin = -layer_scroll_x(bus, bg);
         left = std::min(left, origin + content_min);
