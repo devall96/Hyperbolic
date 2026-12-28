@@ -294,7 +294,10 @@ const std::uint8_t* decoded_field_chunk(
 bool is_field_scene(gba::GbaBus* bus) {
     if (!bus) return false;
     const std::uint16_t dispcnt = bus->io().read16(0x000u);
-    if ((dispcnt & 7u) != 0u || (dispcnt & 0x1F40u) != 0x1F40u)
+    // (Hyperbolic change: all four backgrounds had to be on. The game switches
+    // one off when it is done with it, such as the beam of an electric gate.)
+    if ((dispcnt & 7u) != 0u || (dispcnt & 0x1040u) != 0x1040u ||
+        (dispcnt & 0x0F00u) == 0u)
         return false;
 
     for (int bg = 0; bg < 4; ++bg) {
@@ -435,6 +438,17 @@ int layer_scroll_x(gba::GbaBus* bus, int bg) {
         0x010u + static_cast<std::uint32_t>(bg * 4)));
 }
 
+// (Hyperbolic addition.) Layers that move with the camera one to one are the
+// field. Slower ones are scenery far behind it; they end somewhere else and
+// must not decide how wide the scene is.
+bool is_scenery(gba::GbaBus* bus, std::uint32_t object) {
+    return mem32(bus, ewram32(bus, object + 0x10u) + 0x04u) != 0x400u;
+}
+
+bool field_content_x_bounds(
+    gba::GbaBus* bus, std::uint32_t object,
+    int* out_min_x, int* out_max_x);
+
 bool field_screen_entry(
     gba::GbaBus* bus, int bg, int hardware_x, int screen_y,
     std::uint16_t* out_entry) {
@@ -454,9 +468,18 @@ bool field_screen_entry(
         static_cast<int>(bus->io().read16(bg_io));
     const int scroll_y =
         static_cast<int>(bus->io().read16(bg_io + 2u));
+    int world_x = scroll_x + hardware_x;
+    // Scenery goes on past its end by repeating its last 256 pixels, one
+    // authored chunk. Only the added margins ever get there.
+    int content_min = 0, content_max = 0;
+    if (is_scenery(bus, object) &&
+        field_content_x_bounds(bus, object, &content_min, &content_max) &&
+        content_max - content_min >= 256) {
+        while (world_x < content_min) world_x += 256;
+        while (world_x >= content_max) world_x -= 256;
+    }
     return field_entry(
-        bus, object, scroll_x + hardware_x,
-        scroll_y + screen_y, out_entry);
+        bus, object, world_x, scroll_y + screen_y, out_entry);
 }
 
 bool field_content_x_bounds(
@@ -522,6 +545,22 @@ bool field_content_x_bounds(
     return true;
 }
 
+// Where a field layer begins and ends for framing. In front of a distant view
+// a path can be narrow, with nothing but that view beside it: it then counts
+// with the whole map pieces it is drawn on, or the picture would be framed
+// around the path alone. (Hyperbolic addition.)
+bool field_extent(gba::GbaBus* bus, std::uint32_t object, int* out_min, int* out_max) {
+    if (!field_content_x_bounds(bus, object, out_min, out_max)) return false;
+    bool scenery = false;
+    for (int bg = 0; bg < 4; ++bg)
+        scenery |= g_field_objects[bg] && is_scenery(bus, g_field_objects[bg]);
+    if (scenery && *out_max - *out_min < 256) {
+        *out_min = *out_min / 256 * 256;
+        *out_max = (*out_max + 255) / 256 * 256;
+    }
+    return true;
+}
+
 int calculate_view_shift(gba::GbaBus* bus) {
     if (!bus) return 0;
     resolve_field_objects(bus);
@@ -541,7 +580,7 @@ int calculate_view_shift(gba::GbaBus* bus) {
         const std::uint32_t object = g_field_objects[bg];
         int content_min = 0;
         int content_max = 0;
-        if (!object || !field_content_x_bounds(
+        if (!object || is_scenery(bus, object) || !field_extent(
                 bus, object, &content_min, &content_max)) {
             continue;
         }
@@ -582,7 +621,8 @@ int hud_inset(gba::GbaBus* bus) {
     for (int bg = 0; bg < 4; ++bg) {
         const std::uint32_t object = g_field_objects[bg];
         int content_min = 0, content_max = 0;
-        if (!object || !field_content_x_bounds(bus, object, &content_min, &content_max))
+        if (!object || is_scenery(bus, object) ||
+            !field_extent(bus, object, &content_min, &content_max))
             continue;
         const int origin = static_cast<int>(g_ws_extra_left) - layer_scroll_x(bus, bg);
         left = std::min(left, origin + content_min);
@@ -612,7 +652,8 @@ void map_columns(gba::GbaBus* bus, int* out_left, int* out_right) {
     for (int bg = 0; bg < 4; ++bg) {
         const std::uint32_t object = g_field_objects[bg];
         int content_min = 0, content_max = 0;
-        if (!object || !field_content_x_bounds(bus, object, &content_min, &content_max))
+        if (!object || is_scenery(bus, object) ||
+            !field_extent(bus, object, &content_min, &content_max))
             continue;
         const int origin = static_cast<int>(g_ws_extra_left) - layer_scroll_x(bus, bg) - calculate_view_shift(bus);
         left = std::min(left, origin + content_min);
@@ -622,9 +663,37 @@ void map_columns(gba::GbaBus* bus, int* out_left, int* out_right) {
     *out_right = right;
 }
 
+// The flying map: a ground seen in perspective, which the engine widens by
+// itself. BG1 is a sky that repeats. BG0 is 240 pixels wide and holds two
+// things: the outline of the small map in the top right corner, which moves out
+// to the corner of the wide view, and below it the haze over the horizon, which
+// goes on by repeating its first 160 columns. (Hyperbolic addition.)
+constexpr int kFlyingMapRows = 56;
+constexpr int kFlyingMapLeft = 160;
+bool is_flying_map(gba::GbaBus* bus) {
+    if (!bus) return false;
+    auto& io = bus->io();
+    return (io.read16(0x000u) & 0x0707u) == 0x0701u &&
+        io.read16(0x008u) == 0x1C83u && io.read16(0x00Au) == 0x1D83u &&
+        io.read16(0x00Cu) == 0xBE83u;
+}
+
+int flying_bg0_x(int output_x, int screen_y, int* out_hardware_x) {
+    const int x = output_x - static_cast<int>(g_ws_extra_left);
+    if (screen_y < kFlyingMapRows) {
+        *out_hardware_x = x - static_cast<int>(g_ws_extra_right);
+        return *out_hardware_x >= kFlyingMapLeft && *out_hardware_x < 240 ? 1 : -1;
+    }
+    if (x >= 0 && x < 240) return 0;
+    *out_hardware_x = x < 0 ? 159 - (-x - 1) % 160 : (x - 240) % 160;
+    return 1;
+}
+
 extern "C" int legacy2_bg_x_provider(
     int bg, int output_x, int screen_y, int* out_hardware_x) {
     gba::GbaBus* bus = active_bus();
+    if (out_hardware_x && bg == 0 && g_ws_active && is_flying_map(bus))
+        return flying_bg0_x(output_x, screen_y, out_hardware_x);
     if (!out_hardware_x || bg < 0 || bg > 3 || !is_overworld(bus))
         return 0;
 
@@ -651,6 +720,23 @@ int legacy2_bg_x_row_provider(int bg, int screen_y, int out_width,
     // A fresh picture must also see a same-frame restore/re-render. Any first
     // BG row can prepare it; BG3 is not required to exist or be sampled.
     if (screen_y == 0) g_field_epoch.valid = false;
+    if (bg == 0 && g_ws_active && is_flying_map(bus)) {
+        // The same mapping as above, cut where it stops being continuous.
+        int count = 0;
+        for (int x = 0; x < out_width;) {
+            if (count == capacity) return 0;
+            int source = 0;
+            const int begin = x;
+            const int action = flying_bg0_x(x, screen_y, &source);
+            for (++x; x < out_width; ++x) {
+                int next = 0;
+                if (flying_bg0_x(x, screen_y, &next) != action ||
+                    (action > 0 && next != source + x - begin)) break;
+            }
+            spans[count++] = {begin, x, action > 0 ? source : begin - native_left, 1, action};
+        }
+        return count;
+    }
     const int shift = is_overworld(bus) ? calculate_view_shift(bus) : 0;
     const int action = shift ? 1 : 0;
     if (bus && is_overworld(bus) && is_weather_layer(bus, bg)) {
@@ -674,6 +760,7 @@ int legacy2_bg_x_row_provider(int bg, int screen_y, int out_width,
 extern "C" int legacy2_tilemap_provider(
     int bg, int hardware_x, int screen_y, std::uint16_t* out_entry) {
     gba::GbaBus* bus = active_bus();
+    if (out_entry && bg == 1 && g_ws_active && is_flying_map(bus)) return gba::kWsTilemapKeepWrapped;
     if (!out_entry || bg < 0 || bg > 3 || !is_overworld(bus))
         return gba::kWsTilemapUnavailable;
     if (field_screen_entry(bus, bg, hardware_x, screen_y, out_entry))
@@ -762,10 +849,29 @@ bool is_health_strip_piece(const gba::GbaBus* bus, std::uint16_t attr0,
     return found == 7u;
 }
 
+// (Hyperbolic addition.) Whatever is drawn in 8-bit colour in front of
+// everything belongs to the screen: health strip, status icons, text boxes,
+// name banners. Nothing in the field is drawn that far in front. What the game
+// keeps in a top corner goes to that corner of the wide view.
+bool is_screen_piece(std::uint16_t attr0, std::uint16_t attr2) {
+    return (attr0 & 0x2000u) != 0u && (attr2 & 0x0C00u) == 0u;
+}
+bool is_right_corner_piece(std::uint16_t attr0, std::uint16_t attr1) {
+    const unsigned x = attr1 & 0x1FFu;
+    return hud_height(attr0 & 0xFFu) && (attr1 >> 14) < 2u && x >= 160u && x < 240u;
+}
+
 extern "C" int legacy2_obj_x_provider(
     int oam_index, std::uint16_t attr0, std::uint16_t attr1,
     std::uint16_t attr2, int* out_x) {
     gba::GbaBus* bus = active_bus();
+    // The markers on the small map of the flying view are 8x8 and move with it.
+    if (out_x && g_ws_active && is_flying_map(bus) && (attr0 & 0xE000u) == 0x2000u &&
+        (attr1 & 0xC000u) == 0u && (attr0 & 0xFFu) < kFlyingMapRows &&
+        (attr1 & 0x1FFu) >= kFlyingMapLeft && (attr1 & 0x1FFu) < 240u) {
+        *out_x = (attr1 & 0x1FFu) + static_cast<int>(g_ws_extra_right);
+        return 1;
+    }
     if (!out_x || !is_overworld(bus)) return 0;
 
     const int x = attr1 & 0x1FFu;
@@ -784,6 +890,13 @@ extern "C" int legacy2_obj_x_provider(
     if (health || area_name || is_text_box_piece(attr0, attr1, attr2) ||
         is_area_banner_piece(bus, attr0, attr1, attr2)) {
         *out_x = health ? x - static_cast<int>(g_ws_extra_left) + hud_inset(bus) : x;
+        return 1;
+    }
+
+    if (is_screen_piece(attr0, attr2)) {
+        const int signed_x = x < 256 ? x : x - 512;
+        *out_x = is_right_corner_piece(attr0, attr1)
+            ? signed_x + static_cast<int>(g_ws_extra_right) - hud_inset(bus) : signed_x;
         return 1;
     }
 
@@ -850,22 +963,40 @@ bool is_flat_tile(gba::GbaBus* bus, int bg, std::uint16_t entry) {
 // The answer must not depend on the current margins, which it changes.
 int narrow_scene_width() {
     gba::GbaBus* bus = active_bus();
-    if (!is_field_scene(bus)) return 0;
+    if (!bus || is_flying_map(bus)) return 0;
+    // Title, menus, story pictures: drawn for the original screen, nothing beside it.
+    if (!is_field_scene(bus)) return 240;
     resolve_field_objects(bus);
     int left = std::numeric_limits<int>::max();
     int right = std::numeric_limits<int>::min();
     std::array<std::uint32_t, 4> resources{};
+    bool scenery = false;
     for (int bg = 0; bg < 4; ++bg) {
         const std::uint32_t object = g_field_objects[bg];
         int content_min = 0, content_max = 0;
         if (!object) continue;
         resources[bg] = ewram32(bus, object + 0x10u);
-        if (!field_content_x_bounds(bus, object, &content_min, &content_max)) continue;
+        scenery |= is_scenery(bus, object);
+        if (is_scenery(bus, object) || !field_extent(bus, object, &content_min, &content_max)) continue;
         const int origin = -layer_scroll_x(bus, bg);
         left = std::min(left, origin + content_min);
         right = std::max(right, origin + content_max);
     }
+    // No map at all, only four plain layers at the very back: a full-screen
+    // picture such as the clouds of "You have died!". It has no more to show.
+    if (std::none_of(std::begin(g_field_objects), std::end(g_field_objects),
+                     [](std::uint32_t object) { return object != 0u; })) {
+        bool picture = true;
+        for (std::uint32_t bg = 0; bg < 4; ++bg)
+            picture &= (bus->io().read16(0x008u + bg * 2u) & 3u) == 3u;
+        return picture ? 240 : 0;
+    }
     if (left >= right || right - left < 240 || right - left >= 480) return 0;
+    // A view into the distance: open air. Its gaps are filled by the scenery,
+    // which scrolls differently, so counting tiles would say nothing.
+    // One piece wide, the original picture is all there is: the scenery is no
+    // wider either.
+    if (scenery) return right - left <= 256 ? 240 : right - left;
 
     // Looked at when the map changes, and again shortly after, once its tiles
     // are sure to be loaded.

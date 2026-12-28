@@ -619,7 +619,10 @@ void resolve_field_objects(gba::GbaBus* bus) {
 bool is_field_scene(gba::GbaBus* bus) {
     if (!bus) return false;
     const std::uint16_t dispcnt = bus->io().read16(0x000u);
-    if ((dispcnt & 7u) != 0u || (dispcnt & 0x1F40u) != 0x1F40u)
+    // (Hyperbolic change: all four backgrounds had to be on. The game switches
+    // one off when it is done with it, such as the beam of an electric gate.)
+    if ((dispcnt & 7u) != 0u || (dispcnt & 0x1040u) != 0x1040u ||
+        (dispcnt & 0x0F00u) == 0u)
         return false;
 
     for (int bg = 0; bg < 4; ++bg) {
@@ -1136,18 +1139,22 @@ int narrow_scene_width() {
     int left = std::numeric_limits<int>::max();
     int right = std::numeric_limits<int>::min();
     std::array<std::uint32_t, 4> resources{};
+    bool scenery = false;
     for (int bg = 0; bg < 4; ++bg) {
         const std::uint32_t object = g_field_objects[bg];
         int content_min = 0, content_max = 0;
         if (!object) continue;
-        if (is_scenery(bus, object)) return 0;   // the scenery goes on beside the map
         resources[bg] = ewram32(bus, object + 0x08u);
-        if (!field_content_x_bounds(bus, object, &content_min, &content_max)) continue;
+        scenery |= is_scenery(bus, object);
+        if (is_scenery(bus, object) || !field_content_x_bounds(bus, object, &content_min, &content_max)) continue;
         const int origin = -layer_scroll_x(bus, bg, object);
         left = std::min(left, origin + content_min);
         right = std::max(right, origin + content_max);
     }
     if (left >= right || right - left < 240 || right - left >= 480) return 0;
+    // A view into the distance: open air. Its gaps are filled by the scenery,
+    // which scrolls differently, so counting tiles would say nothing.
+    if (scenery) return right - left;
 
     // Looked at when the map changes, and again shortly after, once its tiles
     // are sure to be loaded.

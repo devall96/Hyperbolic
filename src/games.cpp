@@ -43,11 +43,17 @@ void configure_log2(gbarecomp::RunOptions& opts) {
     opts.extended_view_init = &legacy2::install_extended_view;
     opts.view_geometry = &fit_narrow_scene<&legacy2::narrow_scene_width>;
     opts.audio_direct_source = hyperbolic_webfoot_source("log2");
+    // The game's handler (0x03000824) acknowledges all pending interrupts but
+    // serves the sound one first, so an HBlank that arrives with it is lost and
+    // the flying map draws that row with the wrong ground: a line that climbs
+    // the screen. Serve HBlank first; the sound interrupt follows right after.
+    opts.irq_first = 0x0002;   // HBlank
+    opts.irq_held = 0x0400;    // DMA2 (sound)
 }
 
 // The Legacy of Goku: mstan's adaptive view (src/games/log), off by default.
-// Scenes without authored margins ask for the native picture: black bars, or the
-// side bars in single-screen rooms.
+// Scenes without authored margins (title, menus, single-screen rooms) ask for the
+// native picture with the player's side bars beside it.
 void configure_log(gbarecomp::RunOptions& opts) {
     opts.mod_owns_adaptive_view = false;   // Display > Widescreen decides (config.ini adaptive_view)
     opts.max_view_width = 480;
@@ -58,7 +64,7 @@ void configure_log(gbarecomp::RunOptions& opts) {
     opts.audio_direct_source = hyperbolic_webfoot_source("log");
     opts.presentation_request = [](gbarecomp::RunOptions::PresentationRequest* request) {
         request->native_view = !legacy::has_authored_view();
-        request->black_bars = request->native_view && !legacy::in_single_screen_room();
+        request->black_bars = false;
     };
 }
 
