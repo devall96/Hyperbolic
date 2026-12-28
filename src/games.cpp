@@ -40,6 +40,9 @@ void configure_buu(gbarecomp::RunOptions& opts) {
     opts.extended_view_init = &buus_fury::install_extended_view;
     opts.view_geometry = &fit_narrow_scene<&buus_fury::narrow_scene_width>;
     opts.audio_direct_source = hyperbolic_webfoot_source("buu");
+    // The same lost HBlank on the flying map as in The Legacy of Goku II, below.
+    opts.irq_first = 0x0002;   // HBlank
+    opts.irq_held = 0x0400;    // DMA2 (sound)
 }
 
 // The Legacy of Goku II: mstan's adaptive view (src/games/log2), off by default.

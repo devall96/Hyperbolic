@@ -2,12 +2,14 @@
 
 #include <array>
 #include <algorithm>
+#include <bit>
 #include <cstdint>
 #include <cstdlib>
 #include <cstdio>
 #include <limits>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include "gba_bus.h"
 #include "gba_ppu.h"
@@ -413,16 +415,17 @@ private:
     bool ok_ = true;
 };
 
+template <std::size_t kBytes>
 bool decode_field_chunk(
     gba::GbaBus* bus, std::uint32_t descriptor,
-    std::array<std::uint8_t, kFieldChunkBytes>* out) {
+    std::array<std::uint8_t, kBytes>* out) {
     if (!bus || !out || descriptor < 0x08000000u ||
         descriptor - 0x08000000u + 8u > bus->rom_size())
         return false;
 
     const std::uint32_t kind = mem32(bus, descriptor);
     const std::uint32_t output_size = mem32(bus, descriptor + 4u);
-    if (output_size != kFieldChunkBytes)
+    if (output_size != kBytes)
         return false;
 
     if (kind == 0u) {
@@ -959,9 +962,217 @@ void map_columns(gba::GbaBus* bus, int* out_left, int* out_right) {
     *out_right = right;
 }
 
+// The flying map: a ground seen in perspective, which the engine widens by
+// itself. BG1 is a sky that repeats. BG0 is 240 pixels wide and holds two
+// things: the outline of the small map in the top right corner, which moves out
+// to the corner of the wide view, and below it the haze over the horizon, a
+// plain gradient that goes on by repeating as a whole. (Hyperbolic addition,
+// like the one in The Legacy of Goku II.)
+constexpr int kFlyingMapRows = 56;
+constexpr int kFlyingMapLeft = 160;
+bool is_flying_map(gba::GbaBus* bus) {
+    if (!bus) return false;
+    auto& io = bus->io();
+    return (io.read16(0x000u) & 0x0707u) == 0x0701u &&
+        io.read16(0x008u) == 0x1C83u && io.read16(0x00Au) == 0x1D83u &&
+        io.read16(0x00Cu) == 0xBE83u;
+}
+
+int flying_bg0_x(int output_x, int screen_y, int* out_hardware_x) {
+    const int x = output_x - static_cast<int>(g_ws_extra_left);
+    if (screen_y < kFlyingMapRows) {
+        *out_hardware_x = x - static_cast<int>(g_ws_extra_right);
+        return *out_hardware_x >= kFlyingMapLeft && *out_hardware_x < 240 ? 1 : -1;
+    }
+    if (x >= 0 && x < 240) return 0;
+    *out_hardware_x = (x + 480) % 240;
+    return 1;
+}
+
+// The ground itself (BG2) is a 512x512 ring. Every frame the game copies into it
+// only the tiles its own 240-pixel view needs, so the added margins would show
+// tiles left from other places. The whole ground is in the ROM: a grid of
+// packed 32x32-tile pieces, unpacked here once.
+//
+// The object behind it: +0x00 its table, +0x04 the map (pieces across and down
+// at +4 and +5, one pointer each from +8). Unlike in The Legacy of Goku II the
+// screen's coordinates are the world's own, not wrapped.
+constexpr std::uint32_t kFlyingGroundVtable = 0x08049C84u;
+constexpr int kGroundPieceTiles = 32;
+struct FlyingGround {
+    std::uint32_t object = 0, map = 0;
+    std::uint64_t searched = 0;   // frame of the last search, plus one
+    int columns = 0, rows = 0;
+    std::vector<std::uint8_t> tiles;
+} g_flying_ground;
+
+bool load_flying_ground(gba::GbaBus* bus, std::uint32_t map) {
+    FlyingGround& ground = g_flying_ground;
+    if (map == ground.map) return !ground.tiles.empty();
+    ground.map = map;
+    ground.tiles.clear();
+    ground.columns = mem8(bus, map + 4u);
+    ground.rows = mem8(bus, map + 5u);
+    if (ground.columns == 0 || ground.rows == 0 || ground.columns * ground.rows > 1024) return false;
+    const int stride = ground.columns * kGroundPieceTiles;
+    std::vector<std::uint8_t> tiles(static_cast<std::size_t>(stride * ground.rows * kGroundPieceTiles));
+    std::array<std::uint8_t, kGroundPieceTiles * kGroundPieceTiles> piece{};
+    for (int i = 0; i < ground.columns * ground.rows; ++i) {
+        const std::uint32_t source = mem32(bus, map + 8u + static_cast<std::uint32_t>(i) * 4u);
+        if (!decode_field_chunk(bus, source, &piece)) return false;
+        std::uint8_t* out = tiles.data() +
+            i / ground.columns * kGroundPieceTiles * stride + i % ground.columns * kGroundPieceTiles;
+        for (int row = 0; row < kGroundPieceTiles; ++row)
+            std::copy_n(piece.data() + row * kGroundPieceTiles, kGroundPieceTiles, out + row * stride);
+    }
+    ground.tiles = std::move(tiles);
+    return true;
+}
+
+extern "C" int buus_fury_affine_map_provider(
+    int bg, int, int, int, gba::WsAffineMap* out) {
+    gba::GbaBus* bus = active_bus();
+    if (bg != 2 || !out || !g_ws_active || !is_flying_map(bus)) return 0;
+    FlyingGround& ground = g_flying_ground;
+    const auto is_ground = [bus](std::uint32_t object) {
+        const std::uint32_t map = ewram32(bus, object + 4u);
+        return ewram32(bus, object) == kFlyingGroundVtable &&
+            map >= 0x08000000u && map - 0x08000000u + 8u < bus->rom_size();
+    };
+    if (!ground.object || !is_ground(ground.object)) {
+        const auto* ppu = gbarecomp::active_ppu();
+        const std::uint64_t frame = (ppu ? ppu->frame_count() : 0) + 1u;
+        ground.object = 0;
+        if (ground.searched == frame) return 0;
+        ground.searched = frame;
+        for (std::uint32_t at = 0x02000000u; at + 0x58u <= 0x02040000u && !ground.object; at += 4u)
+            if (is_ground(at)) ground.object = at;
+        if (!ground.object) return 0;
+    }
+    if (!load_flying_ground(bus, ewram32(bus, ground.object + 4u))) return 0;
+    *out = {ground.tiles.data(), ground.columns * kGroundPieceTiles, ground.rows * kGroundPieceTiles, 0, 0};
+    return 1;
+}
+
+// The buildings on that ground are scaled objects. The game (0x0800CBA8) leaves
+// one out when it stands outside the box its own view covers (the camera
+// rectangle) or when its picture lies outside the original 240 columns: beyond
+// 240, or further left than twice its width. That width is read just before the
+// test. For a building that shows only in the added margins it is given as
+// larger, and one on the right gets its position minus 512, which is the same
+// nine bits in the object list. (The routine that draws them is interpreted and
+// its reads can't be changed, so the stored position has to be the final one.)
+// Every other building is left to the game alone; which ones those are is worked
+// out here first, because its own projection is slow and there are a hundred.
+// It never draws more than 16 scaled objects (0x0800CC70); the margins only get
+// what the original picture leaves of them.
+constexpr std::uint32_t kBuildingBoxPcs[] = {0x0800CBC0u, 0x0800CBCEu, 0x0800CBC6u, 0x0800CBD4u};
+constexpr std::uint32_t kBuildingScreenXPc = 0x0800CC20u;
+constexpr std::uint32_t kBuildingWidthPc = 0x0800CC24u;
+constexpr int kAnyWidth = 1024;
+constexpr std::uint32_t kFlyingCamera = 0x030019A4u;
+std::uint32_t g_margin_building = 0;
+// Where the buildings in the right margin were put, for the widest pictures.
+std::array<std::int16_t, 32> g_right_buildings{};
+std::size_t g_right_buildings_cursor = 0;
+
+// The left edge a building's picture has on the screen, as at 0x0802F1C6 and
+// 0x0800CC06. Not known (false) when it is behind the camera or too far away.
+bool building_screen_x(gba::GbaBus* bus, std::uint32_t object, int* out_x) {
+    const auto camera = [bus](std::uint32_t offset) {
+        return static_cast<std::int64_t>(static_cast<std::int32_t>(mem32(bus, kFlyingCamera + offset)));
+    };
+    const auto field = [bus, object](std::uint32_t offset) {
+        return static_cast<std::int64_t>(static_cast<std::int32_t>(ewram32(bus, object + offset)));
+    };
+    const std::int64_t x = field(0x44u) << 10, y = field(0x48u) << 10, z = field(0x54u);
+    // The view matrix: three columns from +0x5C, then the shift.
+    const auto turned = [&](std::uint32_t row) {
+        return ((x * camera(0x5Cu + row) + y * camera(0x68u + row) + z * camera(0x74u + row)) >> 10) +
+            camera(0x80u + row);
+    };
+    const std::int64_t depth = turned(8u);
+    if (depth <= 0 || depth > camera(0x14u)) return false;
+    const std::int64_t scale = std::max<std::int64_t>(0x80, (depth * 10) >> 12);
+    *out_x = static_cast<int>(turned(0u) * 120 / depth + 120 - field(0x3Cu) / scale - field(0x34u));
+    return true;
+}
+
+bool shows_in_original(int x, int width) { return x + 2 * width > 0 && x < 240; }
+
+// Room for buildings in the margins: the 16 scaled objects less those the
+// original columns show right now, and one to spare for the next frame.
+constexpr int kScaledObjects = 16;
+bool take_margin_place(gba::GbaBus* bus) {
+    static std::uint64_t counted = std::numeric_limits<std::uint64_t>::max();
+    static unsigned long long epoch = 0;
+    static int left = 0;
+    const auto* ppu = gbarecomp::active_ppu();
+    const std::uint64_t frame = ppu ? ppu->frame_count() : 0;
+    if (frame != counted || epoch != g_runtime_state_epoch) {
+        counted = frame;
+        epoch = g_runtime_state_epoch;
+        std::uint32_t used = 0;
+        const std::uint8_t* oam = bus->oam_ptr();
+        for (unsigned slot = 0; slot < 128u; ++slot) {
+            const std::uint8_t* entry = oam + slot * 8u;
+            const auto attr0 = static_cast<std::uint16_t>(entry[0] | (entry[1] << 8));
+            const auto attr1 = static_cast<std::uint16_t>(entry[2] | (entry[3] << 8));
+            if ((attr0 & 0x0100u) == 0u) continue;
+            const int raw = attr1 & 0x1FFu;
+            const int x = raw < 256 ? raw : raw - 512;
+            if (x < 240 && x + object_width(attr0, attr1) > 0) used |= 1u << ((attr1 >> 9) & 31u);
+        }
+        left = kScaledObjects - 1 - std::popcount(used);
+    }
+    return left > 0 && left-- > 0;
+}
+
+int flying_building_read(gba::GbaBus* bus, std::uint32_t pc, std::uint32_t address,
+                         std::uint32_t original, std::uint32_t* out_value) {
+    if (!g_ws_active || !is_flying_map(bus)) return 0;
+    const std::uint32_t object = g_cpu.R[4];
+    const int width = static_cast<int>(ewram32(bus, object + 0x34u));
+    if (pc == kBuildingBoxPcs[0] && address == kCameraLeft) {
+        int x = 0;
+        const bool margin = building_screen_x(bus, object, &x) && !shows_in_original(x, width) &&
+            x + 2 * width > -static_cast<int>(g_ws_extra_left) &&
+            x < 240 + static_cast<int>(g_ws_extra_right) && take_margin_place(bus);
+        g_margin_building = margin ? object : 0u;
+    }
+    if (!g_margin_building || g_margin_building != object) return 0;
+    for (unsigned side = 0; side < 4u; ++side) {
+        if (pc != kBuildingBoxPcs[side] || address != kCameraLeft + side * 4u) continue;
+        *out_value = side < 2u ? 0x80000000u : 0x7FFFFFFFu;
+        return 1;
+    }
+    // The division just before leaves this address behind for reads of its own.
+    if (pc == kBuildingScreenXPc && address == g_cpu.R[13] + 4u) {
+        const int x = static_cast<int>(original) - static_cast<int>(g_cpu.R[0]) - width;
+        const bool right = x >= 240;
+        if (shows_in_original(x, width)) {   // not expected; the box was not asked
+            g_margin_building = 0;
+            *out_value = original + 512u;
+            return 1;
+        }
+        if (right)
+            g_right_buildings[g_right_buildings_cursor++ % g_right_buildings.size()] = static_cast<std::int16_t>(x);
+        *out_value = original + static_cast<std::uint32_t>(kAnyWidth - (right ? 512 : 0));
+        return 1;
+    }
+    if (pc == kBuildingWidthPc && address == object + 0x34u) {
+        g_margin_building = 0;
+        *out_value = original + kAnyWidth;
+        return 1;
+    }
+    return 0;
+}
+
 extern "C" int buus_fury_bg_x_provider(
     int bg, int output_x, int screen_y, int* out_hardware_x) {
     gba::GbaBus* bus = active_bus();
+    if (out_hardware_x && bg == 0 && g_ws_active && is_flying_map(bus))
+        return flying_bg0_x(output_x, screen_y, out_hardware_x);
     if (!out_hardware_x || bg < 0 || bg > 3 || !is_overworld(bus))
         return 0;
 
@@ -1011,6 +1222,7 @@ extern "C" int buus_fury_bg_x_provider(
 extern "C" int buus_fury_tilemap_provider(
     int bg, int hardware_x, int screen_y, std::uint16_t* out_entry) {
     gba::GbaBus* bus = active_bus();
+    if (out_entry && bg == 1 && g_ws_active && is_flying_map(bus)) return gba::kWsTilemapKeepWrapped;
     if (!out_entry || bg < 0 || bg > 3 || !is_overworld(bus))
         return gba::kWsTilemapUnavailable;
 
@@ -1040,10 +1252,35 @@ bool is_top_screen_piece(const gba::GbaBus* bus, int oam_index,
     return false;
 }
 
+// (Hyperbolic addition.) The markers on the small map of the flying view are 8x8
+// and move with it. Buildings in the right margin have positions the console
+// reads as far left of the picture; whichever reading is in view is the right one.
+int flying_obj_x(std::uint16_t attr0, std::uint16_t attr1, std::uint16_t attr2, int* out_x) {
+    const int x = attr1 & 0x1FFu;
+    const int right = 240 + static_cast<int>(g_ws_extra_right);
+    // The markers are in front of everything, small buildings are not. The arrow
+    // can stick out of the map at the ends of the world.
+    const unsigned y = attr0 & 0xFFu;
+    if ((attr0 & 0xE000u) == 0x2000u && (attr1 & 0xC000u) == 0u && (attr2 & 0x0C00u) == 0u &&
+        (y < kFlyingMapRows + 16u || y >= 240u) && x >= kFlyingMapLeft - 16 && x < 256) {
+        *out_x = x + static_cast<int>(g_ws_extra_right);
+        return 1;
+    }
+    const int width = object_width(attr0, attr1);
+    bool plain = x < right;
+    if (plain && x >= 256 && x - 512 + width > -static_cast<int>(g_ws_extra_left)) {
+        // Only the widest pictures leave both possible.
+        plain = std::find(g_right_buildings.begin(), g_right_buildings.end(), x) != g_right_buildings.end();
+    }
+    *out_x = plain ? x : x - 512;
+    return 1;
+}
+
 extern "C" int buus_fury_obj_x_provider(
     int oam_index, std::uint16_t attr0, std::uint16_t attr1,
     std::uint16_t attr2, int* out_x) {
     gba::GbaBus* bus = active_bus();
+    if (out_x && g_ws_active && is_flying_map(bus)) return flying_obj_x(attr0, attr1, attr2, out_x);
     if (!out_x || !is_overworld(bus)) return 0;
 
     const int x = attr1 & 0x1FFu;
@@ -1135,8 +1372,10 @@ extern "C" int buus_fury_obj_x_provider(
 extern "C" int buus_fury_bus_read_override(
     std::uint32_t pc, std::uint32_t address, std::uint32_t width,
     std::uint32_t original, std::uint32_t* out_value) {
-    // Every guest load comes through here, so reject by address first.
+    // Every guest load comes through here, so reject by place or address first.
     if (!out_value || width != 4u) return 0;
+    if (pc - kBuildingBoxPcs[0] <= kBuildingWidthPc - kBuildingBoxPcs[0] &&
+        flying_building_read(active_bus(), pc, address, original, out_value)) return 1;
     const bool camera = address == kCameraLeft || address == kCameraRight;
     if (!camera && address - kFirstScreenRectangle >
             kLastScreenRectangle + 8u - kFirstScreenRectangle) return 0;
@@ -1246,7 +1485,7 @@ bool shows_map(gba::GbaBus* bus, int x, int y, bool faded) {
 // The answer must not depend on the current margins, which it changes.
 int narrow_scene_width() {
     gba::GbaBus* bus = active_bus();
-    if (!bus) return 0;
+    if (!bus || is_flying_map(bus)) return 0;
     // Title, menus, story pictures: drawn for the original screen, nothing beside it.
     if (!is_field_scene(bus)) return 240;
     resolve_field_objects(bus);
@@ -1331,6 +1570,10 @@ void install_extended_view(std::uint32_t, std::uint32_t) {
     gba::g_ws_bg_x_provider_layers =
         (1u << 0) | (1u << 1) | (1u << 2) | (1u << 3);
     gba::g_ws_obj_attr_x_provider = &buus_fury_obj_x_provider;
+    gba::g_ws_affine_map_provider = &buus_fury_affine_map_provider;
+    g_flying_ground = {};
+    g_margin_building = 0;
+    g_right_buildings = {};
     g_runtime_bus_read_override = &buus_fury_bus_read_override;
     std::fprintf(stderr,
         "[buus-fury:view] authored BG0..BG3 field continuation + adaptive "
