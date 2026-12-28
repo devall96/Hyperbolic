@@ -1010,6 +1010,15 @@ extern "C" int buus_fury_tilemap_provider(
         ? gba::kWsTilemapKeepWrapped : gba::kWsTilemapUnavailable;
 }
 
+// (Hyperbolic addition.) 8-bit pieces in front of the field and level with the
+// health strip belong to the screen: the enemy's health bar, status icons. The
+// field draws nothing that far in front. What the game keeps on the right goes
+// to the right corner of the wide view.
+bool is_top_screen_piece(std::uint16_t attr0, std::uint16_t attr2) {
+    return (attr0 & 0x2300u) == 0x2000u && ((attr2 >> 10) & 3u) <= 1u &&
+        hud_height(attr0 & 0xFFu);
+}
+
 extern "C" int buus_fury_obj_x_provider(
     int oam_index, std::uint16_t attr0, std::uint16_t attr1,
     std::uint16_t attr2, int* out_x) {
@@ -1033,6 +1042,14 @@ extern "C" int buus_fury_obj_x_provider(
     if (is_text_box_piece(attr0, attr1, attr2) ||
         is_area_banner_piece(bus, attr0, attr1, attr2)) {
         *out_x = x;
+        return 1;
+    }
+
+    if (is_top_screen_piece(attr0, attr2)) {
+        const int screen_x = x < 256 ? x : x - 512;
+        *out_x = screen_x >= 152 ? screen_x + static_cast<int>(g_ws_extra_right) - hud_inset(bus)
+            : screen_x < 128 ? screen_x - static_cast<int>(g_ws_extra_left) + hud_inset(bus)
+            : screen_x;
         return 1;
     }
 
