@@ -132,8 +132,9 @@ troubleshooting.
   and HQ4x upscaling, integer scaling, sharp bilinear, scanlines, LCD grid and ghosting, and blurred or black side
   bars.
 - **Save states, rewind and fast-forward**, and keyboard or controller with rebinding.
-- **Widescreen (experimental)**: Display > Widescreen in the in-game menu or on the settings page, off by default (mstan's
-  adaptive view for all three games).
+- **Widescreen (experimental)**: Display > Widescreen in the in-game menu or on the settings page, off by default. Built
+  on mstan's adaptive view for all three games and redone in 0.1.3: maps, flying and the health bar use the whole picture.
+- **VSync**, on by default: Display > VSync.
 - **Cheats** on each game's CHEATS page, from mstan's ports plus new cheats for the first two games. All off by
   default, and they change your save permanently (see the warning on that page).
 - **Each game in its own colours** in the picker, the settings page and the in-game menu. The picture on each card

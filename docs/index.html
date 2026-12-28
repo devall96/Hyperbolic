@@ -119,24 +119,24 @@
     <nav><a href="https://github.com/devall96/Hyperbolic">GitHub</a><a href="https://github.com/devall96/Hyperbolic/releases">Releases</a><a href="https://github.com/devall96/Hyperbolic/issues">Report a problem</a></nav>
   </header>
 
-  <div class="eyebrow">STATIC RECOMPILATION · VERSION 0.1.2 · WINDOWS · LINUX · STEAM DECK · MAC</div>
+  <div class="eyebrow">STATIC RECOMPILATION · VERSION 0.1.3 · WINDOWS · LINUX · STEAM DECK · MAC</div>
   <h1>Three adventures, <span>one launcher</span></h1>
   <p class="lead"><i>Dragon Ball Z: The Legacy of Goku</i>, <i>The Legacy of Goku II</i> and <i>Buu's Fury</i> on Windows, Linux, the Steam Deck and Apple Silicon Macs from one launcher, as static recompilations: each game is translated ahead of time into a native program, built on your computer from your own ROM. You get enhanced audio, HQx upscaling, widescreen, save states, rewind and controller support, in each game's own colours. Bring your own ROMs and BIOS.</p>
 
   <div class="downloads">
-    <a class="dl primary" href="https://github.com/devall96/Hyperbolic/releases/download/v0.1.2/Hyperbolic-0.1.2-windows-x64.zip">
+    <a class="dl primary" href="https://github.com/devall96/Hyperbolic/releases/download/v0.1.3/Hyperbolic-0.1.3-windows-x64.zip">
       <div class="os">WINDOWS · 64-BIT</div>
-      <div class="file">Hyperbolic-0.1.2-windows-x64.zip</div>
+      <div class="file">Hyperbolic-0.1.3-windows-x64.zip</div>
       <div class="meta">About 87 MB · unzip and run, no installer</div>
     </a>
-    <a class="dl primary" href="https://github.com/devall96/Hyperbolic/releases/download/v0.1.2/Hyperbolic-0.1.2-linux-x86_64.AppImage">
+    <a class="dl primary" href="https://github.com/devall96/Hyperbolic/releases/download/v0.1.3/Hyperbolic-0.1.3-linux-x86_64.AppImage">
       <div class="os">LINUX &amp; STEAM DECK · 64-BIT</div>
-      <div class="file">Hyperbolic-0.1.2-linux-x86_64.AppImage</div>
+      <div class="file">Hyperbolic-0.1.3-linux-x86_64.AppImage</div>
       <div class="meta">About 69 MB · one file, make it executable and run</div>
     </a>
-    <a class="dl primary" href="https://github.com/devall96/Hyperbolic/releases/download/v0.1.2/hyperbolic-0.1.2-macos-arm64.zip">
+    <a class="dl primary" href="https://github.com/devall96/Hyperbolic/releases/download/v0.1.3/hyperbolic-0.1.3-macos-arm64.zip">
       <div class="os">MAC · APPLE SILICON</div>
-      <div class="file">hyperbolic-0.1.2-macos-arm64.zip</div>
+      <div class="file">hyperbolic-0.1.3-macos-arm64.zip</div>
       <div class="meta">About 76 MB · macOS 15 or newer, M1 or later</div>
     </a>
     <a class="dl" href="https://github.com/devall96/Hyperbolic/releases">
@@ -170,7 +170,7 @@
   <ul>
     <li><b>Playing further in:</b> real fights, later areas, saving and loading.</li>
     <li><b>Controllers</b> other than a PS5 one, and any controller on a Mac or a Steam Deck.</li>
-    <li><b>The widescreen modes</b> (off by default), which upstream players have reported problems with.</li>
+    <li><b>Widescreen</b> (off by default) in later areas: it was redone in 0.1.3, and not every place has been seen yet.</li>
     <li><b>Other PCs:</b> different graphics cards, laptops, older machines.</li>
   </ul>
 
@@ -184,7 +184,7 @@
     <div class="feature"><h3>Sharp or smooth</h3><p>HQ2x to HQ4x upscaling that redraws the pixel art with smooth edges, window scale, integer scaling, sharp bilinear, scanlines, LCD grid and ghosting, and plain or GBA-screen colours.</p></div>
     <div class="feature"><h3>Blurred side bars</h3><p>Wide or tall windows show a soft glow of the game around the picture. Plain black is one switch away.</p></div>
     <div class="feature"><h3>Save states and rewind</h3><p>Save and load states, rewind 30 seconds, fast-forward, and pause when you switch windows.</p></div>
-    <div class="feature"><h3>Widescreen (experimental)</h3><p>mstan's adaptive widescreen for all three games, a switch in the in-game Display menu and on the settings page, off by default: more of the world as the window widens.</p></div>
+    <div class="feature"><h3>Widescreen (experimental)</h3><p>More of the world as the window widens, in all three games: a switch in the in-game Display menu and on the settings page, off by default. Built on mstan's adaptive view, and redone in 0.1.3 so that maps, flying and the health bar use the whole picture.</p></div>
     <div class="feature"><h3>Cheats</h3><p>Optional health and energy cheats for each game (and money in Buu's Fury) on their own page, off by default. They change your save for good; a version that doesn't is planned.</p></div>
     <div class="feature"><h3>Each game its own look</h3><p>The picker card, the settings page and the in-game menu take their colours from the game you're playing.</p></div>
     <div class="feature"><h3>Private</h3><p>No accounts, no telemetry, no network use at all. Saves live in one folder per game, next to the program on Windows (on Linux and Macs, in your home folder).</p></div>
@@ -232,9 +232,9 @@
   <h2>Known issues</h2>
   <p class="kicker">What release 0.1 doesn't get right yet.</p>
   <ul>
-    <li><b>Only the opening, the first areas and one more scene of each game</b> have been run. Everything else, the endings included, is untested.</li>
+    <li><b>None of the three games has been played to the end by hand.</b> Later areas and the endings are untested.</li>
     <li><b>The Legacy of Goku</b> holds one picture for 50 ms once at start-up, between logos, and one for 33 ms as the title appears.</li>
-    <li><b>Widescreen</b> is mstan's and has open reports upstream: dialogue text cut off at the top in Buu's Fury, and stalls entering areas in The Legacy of Goku II. Neither showed up in the scenes tested here, so neither is confirmed fixed.</li>
+    <li><b>Widescreen</b> was redone in 0.1.3, but not every area has been seen. Places narrower than the picture, menus and the title screens have side bars, because the games have nothing to show there.</li>
     <li><b>A controller can need one click first.</b> Sometimes a controller does nothing until you click the Hyperbolic window once; keyboard and mouse work straight away.</li>
     <li><b>Cheats change your save for good.</b> Health and energy cheats raise the characters' maximum HP and EP, and a save made with one on keeps that after you turn it off. Try them on a save you don't mind changing. A version that leaves saves alone is planned.</li>
     <li><b>Linux with X11:</b> choosing <i>Fullscreen</i> in the menu with a controller can leave the marking stuck on <i>Window scale</i>. Use the mouse there.</li>
@@ -263,7 +263,7 @@
   <p class="kicker">Roughly in order.</p>
   <ul>
     <li><b>Full playthroughs by hand</b> of all three games, from start to finish: planned for after the holidays, by devall96 and a few other testers, fixing whatever breaks. More testers help most here.</li>
-    <li><b>Widescreen that can be on by default:</b> reproduce the upstream reports and fix them.</li>
+    <li><b>Widescreen that can be on by default:</b> see the later areas of all three games, and fix what turns up.</li>
     <li><b>Linux</b> played by hand for longer, and the <b>Steam Deck</b> played and timed.</li>
     <li><b>The launcher in one piece:</b> settings, controls and mods inside the picker instead of a second page per game.</li>
     <li><b>The last long frames</b> at The Legacy of Goku's start-up.</li>
