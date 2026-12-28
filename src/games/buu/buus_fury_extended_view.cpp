@@ -615,8 +615,9 @@ void resolve_field_objects(gba::GbaBus* bus) {
     }
 }
 
-bool is_overworld(gba::GbaBus* bus) {
-    if (!bus || !g_ws_active) return false;
+// The field's background layout, whatever width is being shown.
+bool is_field_scene(gba::GbaBus* bus) {
+    if (!bus) return false;
     const std::uint16_t dispcnt = bus->io().read16(0x000u);
     if ((dispcnt & 7u) != 0u || (dispcnt & 0x1F40u) != 0x1F40u)
         return false;
@@ -630,6 +631,10 @@ bool is_overworld(gba::GbaBus* bus) {
         }
     }
     return true;
+}
+
+bool is_overworld(gba::GbaBus* bus) {
+    return g_ws_active && is_field_scene(bus);
 }
 
 bool field_entry(
@@ -1105,7 +1110,83 @@ extern "C" int buus_fury_bus_read_override(
     return 1;
 }
 
+// Whether a tile shows nothing but one flat colour. Houses are drawn on black
+// tiles; the pixel numbers tell, whatever a fade is doing to the colours.
+bool is_flat_tile(gba::GbaBus* bus, int bg, std::uint16_t entry) {
+    const unsigned control = bus->io().read16(0x008u + static_cast<std::uint32_t>(bg * 2));
+    const std::uint32_t bytes = (control & 0x80u) ? 64u : 32u;
+    const std::uint32_t at = ((control >> 2) & 3u) * 0x4000u + (entry & 0x03FFu) * bytes;
+    if (at + bytes > 0x10000u) return false;
+    const std::uint8_t* tile = bus->vram_ptr() + at;
+    return std::all_of(tile, tile + bytes, [tile](std::uint8_t pixel) { return pixel == tile[0]; });
+}
+
 }  // namespace
+
+// (Hyperbolic addition.) Some outdoor places are narrower than the wide
+// picture, a few of them just one original screen. The picture then takes the
+// map's own width and the host fills the rest with the player's side bars.
+// Rooms with black around or inside them (houses) keep the full width, since
+// there the black belongs to the scene. Returns 0 where the map needs no limit.
+// The answer must not depend on the current margins, which it changes.
+int narrow_scene_width() {
+    gba::GbaBus* bus = active_bus();
+    if (!is_field_scene(bus)) return 0;
+    resolve_field_objects(bus);
+    int left = std::numeric_limits<int>::max();
+    int right = std::numeric_limits<int>::min();
+    std::array<std::uint32_t, 4> resources{};
+    for (int bg = 0; bg < 4; ++bg) {
+        const std::uint32_t object = g_field_objects[bg];
+        int content_min = 0, content_max = 0;
+        if (!object) continue;
+        if (is_scenery(bus, object)) return 0;   // the scenery goes on beside the map
+        resources[bg] = ewram32(bus, object + 0x08u);
+        if (!field_content_x_bounds(bus, object, &content_min, &content_max)) continue;
+        const int origin = -layer_scroll_x(bus, bg, object);
+        left = std::min(left, origin + content_min);
+        right = std::max(right, origin + content_max);
+    }
+    if (left >= right || right - left < 240 || right - left >= 480) return 0;
+
+    // Looked at when the map changes, and again shortly after, once its tiles
+    // are sure to be loaded.
+    static std::array<std::uint32_t, 4> known{};
+    static bool open_air = false;
+    static std::uint64_t since = 0;
+    static int looks = 0;
+    const auto* ppu = gbarecomp::active_ppu();
+    const std::uint64_t frame = ppu ? ppu->frame_count() : 0;
+    if (resources != known || frame < since) {
+        known = resources;
+        since = frame;
+        looks = 0;
+    }
+    static constexpr std::uint64_t kLooks[] = {0, 10, 40, 90};
+    if (looks < 4 && frame - since >= kLooks[looks]) {
+        ++looks;
+        int cells = 0, empty = 0;
+        for (int y = -1024; y < 1024; y += 8) {
+            int row_cells = 0, row_empty = 0;
+            for (int x = left; x < right; x += 8) {
+                bool drawn = false;
+                for (int bg = 0; bg < 4 && !drawn; ++bg) {
+                    std::uint16_t entry = 0;
+                    drawn = g_field_objects[bg] &&
+                        field_screen_entry(bus, bg, x, y, &entry) &&
+                        (entry & 0x03FFu) != 0u && !is_flat_tile(bus, bg, entry);
+                }
+                ++row_cells;
+                row_empty += !drawn;
+            }
+            if (row_empty == row_cells) continue;   // above or below the map
+            cells += row_cells;
+            empty += row_empty;
+        }
+        open_air = cells > 0 && empty * 50 < cells;
+    }
+    return open_air ? right - left : 0;
+}
 
 void install_extended_view(std::uint32_t, std::uint32_t) {
     for (std::uint32_t& object : g_field_objects)

@@ -6,10 +6,21 @@
 #include "games/log2/legacy2_extended_view.h"
 #include "games/webfoot_audio.h"
 #include "runtime.h"
+#include "view_config.h"
 
+#include <cstdint>
 #include <cstdio>
 
 namespace {
+
+// Outdoor places narrower than the wide view: the picture takes their width,
+// and the space beside it gets the side bars (blurred by default).
+template <int (*Width)()>
+void fit_narrow_scene(gbarecomp::ViewGeometry* geometry, int, int) {
+    const int width = Width();
+    if (width >= 240 && static_cast<std::uint32_t>(width) < geometry->width)
+        *geometry = gbarecomp::resolve_view_geometry(width, 480, false, 480);
+}
 
 // Buu's Fury: mstan's adaptive view (src/games/buu). It stays off unless the
 // player turns the Mods feature on; at 240 px the game runs as on the console.
@@ -19,6 +30,7 @@ void configure_buu(gbarecomp::RunOptions& opts) {
     opts.max_resize_view_width = 480;
     opts.resize_driven_view = true;
     opts.extended_view_init = &buus_fury::install_extended_view;
+    opts.view_geometry = &fit_narrow_scene<&buus_fury::narrow_scene_width>;
     opts.audio_direct_source = hyperbolic_webfoot_source("buu");
 }
 
@@ -29,11 +41,13 @@ void configure_log2(gbarecomp::RunOptions& opts) {
     opts.max_resize_view_width = 480;
     opts.resize_driven_view = true;
     opts.extended_view_init = &legacy2::install_extended_view;
+    opts.view_geometry = &fit_narrow_scene<&legacy2::narrow_scene_width>;
     opts.audio_direct_source = hyperbolic_webfoot_source("log2");
 }
 
 // The Legacy of Goku: mstan's adaptive view (src/games/log), off by default.
-// Scenes without authored margins ask for the native picture with black bars.
+// Scenes without authored margins ask for the native picture: black bars, or the
+// side bars in single-screen rooms.
 void configure_log(gbarecomp::RunOptions& opts) {
     opts.mod_owns_adaptive_view = false;   // Display > Widescreen decides (config.ini adaptive_view)
     opts.max_view_width = 480;
@@ -44,7 +58,7 @@ void configure_log(gbarecomp::RunOptions& opts) {
     opts.audio_direct_source = hyperbolic_webfoot_source("log");
     opts.presentation_request = [](gbarecomp::RunOptions::PresentationRequest* request) {
         request->native_view = !legacy::has_authored_view();
-        request->black_bars = request->native_view;
+        request->black_bars = request->native_view && !legacy::in_single_screen_room();
     };
 }
 

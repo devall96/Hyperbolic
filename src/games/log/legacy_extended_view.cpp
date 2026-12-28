@@ -376,8 +376,14 @@ extern "C" int legacy_view_rom_read16(
 
 }  // namespace
 
+bool in_single_screen_room() {
+    gba::GbaBus* bus = active_bus();
+    Map map;
+    return is_overworld(bus) && read_map(bus, &map) && map.columns < 2;
+}
+
 // A single-screen room has nothing beside it: it gets the native picture with
-// black bars. Two screens already fill the widest view (480 pixels). The rule
+// the player's side bars. Two screens already fill the widest view (480 pixels). The rule
 // must not look at the current margins, which this answer switches off.
 bool has_authored_view() {
     gba::GbaBus* bus = active_bus();
