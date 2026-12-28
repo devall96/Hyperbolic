@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 #include "gba_bus.h"
 #include "gba_ppu.h"
@@ -136,16 +137,17 @@ private:
     bool ok_ = true;
 };
 
+template <std::size_t kBytes>
 bool decode_field_chunk(
     gba::GbaBus* bus, std::uint32_t descriptor,
-    std::array<std::uint8_t, kFieldChunkBytes>* out) {
+    std::array<std::uint8_t, kBytes>* out) {
     if (!bus || !out || descriptor < 0x08000000u ||
         descriptor - 0x08000000u + 8u > bus->rom_size())
         return false;
 
     const std::uint32_t kind = mem32(bus, descriptor);
     const std::uint32_t output_size = mem32(bus, descriptor + 4u);
-    if (output_size != kFieldChunkBytes)
+    if (output_size != kBytes)
         return false;
 
     if (kind == 0u) {
@@ -689,6 +691,82 @@ int flying_bg0_x(int output_x, int screen_y, int* out_hardware_x) {
     return 1;
 }
 
+// The ground itself (BG2) is a 512x512 ring. Every frame the game copies into it
+// only the tiles its own 240-pixel view needs, so the added margins would show
+// tiles left from other places. The whole ground is in the ROM: a grid of
+// packed 32x32-tile pieces, unpacked here once. (Hyperbolic addition.)
+//
+// The object behind it: +0x00 its table, +0x04 the map (pieces across and down
+// at +4 and +5, one pointer each from +8), +0x50/+0x54 the piece the camera is
+// over. The screen's coordinates are the world's modulo 512; besides, the
+// game's 32-bit sums wrap them into -512..511, anywhere on the way down the
+// picture. The ring does not notice, the world does: the middle of a line is
+// never 512 pixels from the camera, which tells which of the repeats it is.
+constexpr std::uint32_t kFlyingGroundVtable = 0x08023E7Cu;
+constexpr int kGroundPieceTiles = 32;
+struct FlyingGround {
+    std::uint32_t object = 0, map = 0;
+    std::uint64_t searched = 0;   // frame of the last search, plus one
+    int columns = 0, rows = 0;
+    std::vector<std::uint8_t> tiles;
+} g_flying_ground;
+
+bool load_flying_ground(gba::GbaBus* bus, std::uint32_t map) {
+    FlyingGround& ground = g_flying_ground;
+    if (map == ground.map) return !ground.tiles.empty();
+    ground.map = map;
+    ground.tiles.clear();
+    ground.columns = mem8(bus, map + 4u);
+    ground.rows = mem8(bus, map + 5u);
+    if (ground.columns == 0 || ground.rows == 0 || ground.columns * ground.rows > 1024) return false;
+    const int stride = ground.columns * kGroundPieceTiles;
+    std::vector<std::uint8_t> tiles(static_cast<std::size_t>(stride * ground.rows * kGroundPieceTiles));
+    std::array<std::uint8_t, kGroundPieceTiles * kGroundPieceTiles> piece{};
+    for (int i = 0; i < ground.columns * ground.rows; ++i) {
+        const std::uint32_t source = mem32(bus, map + 8u + static_cast<std::uint32_t>(i) * 4u);
+        if (!decode_field_chunk(bus, source, &piece)) return false;
+        std::uint8_t* out = tiles.data() +
+            i / ground.columns * kGroundPieceTiles * stride + i % ground.columns * kGroundPieceTiles;
+        for (int row = 0; row < kGroundPieceTiles; ++row)
+            std::copy_n(piece.data() + row * kGroundPieceTiles, kGroundPieceTiles, out + row * stride);
+    }
+    ground.tiles = std::move(tiles);
+    return true;
+}
+
+extern "C" int legacy2_affine_map_provider(
+    int bg, int, int center_x, int center_y, gba::WsAffineMap* out) {
+    gba::GbaBus* bus = active_bus();
+    if (bg != 2 || !out || !g_ws_active || !is_flying_map(bus)) return 0;
+    FlyingGround& ground = g_flying_ground;
+    const auto is_ground = [bus](std::uint32_t object) {
+        const std::uint32_t map = ewram32(bus, object + 4u);
+        return ewram32(bus, object) == kFlyingGroundVtable &&
+            map >= 0x08000000u && map - 0x08000000u + 8u < bus->rom_size();
+    };
+    if (!ground.object || !is_ground(ground.object)) {
+        const auto* ppu = gbarecomp::active_ppu();
+        const std::uint64_t frame = (ppu ? ppu->frame_count() : g_runtime_vblank_starts) + 1u;
+        ground.object = 0;
+        if (ground.searched == frame) return 0;
+        ground.searched = frame;
+        for (std::uint32_t at = 0x02000000u; at + 0x2458u <= 0x02040000u && !ground.object; at += 4u)
+            if (is_ground(at)) ground.object = at;
+        if (!ground.object) return 0;
+    }
+    if (!load_flying_ground(bus, ewram32(bus, ground.object + 4u))) return 0;
+    const int column = static_cast<int>(ewram32(bus, ground.object + 0x50u));
+    const int row = static_cast<int>(ewram32(bus, ground.object + 0x54u));
+    if (column < 0 || column >= ground.columns || row < 0 || row >= ground.rows) return 0;
+    const auto origin = [](int piece, int center) {
+        const int camera = piece % 2 * 256 + 128;
+        return piece / 2 * 512 - ((center - camera + 512) & ~1023);
+    };
+    *out = {ground.tiles.data(), ground.columns * kGroundPieceTiles, ground.rows * kGroundPieceTiles,
+            origin(column, center_x), origin(row, center_y)};
+    return 1;
+}
+
 extern "C" int legacy2_bg_x_provider(
     int bg, int output_x, int screen_y, int* out_hardware_x) {
     gba::GbaBus* bus = active_bus();
@@ -1051,6 +1129,8 @@ void install_extended_view(std::uint32_t, std::uint32_t) {
     gba::g_ws_bg_x_provider_layers =
         (1u << 0) | (1u << 1) | (1u << 2) | (1u << 3);
     gba::g_ws_obj_attr_x_provider = &legacy2_obj_x_provider;
+    gba::g_ws_affine_map_provider = &legacy2_affine_map_provider;
+    g_flying_ground = {};
     g_runtime_bus_read_override = &legacy2_bus_read_override;
 #if defined(GBARECOMP_WIDE_BG_SAMPLER_API)
     // Mapping is affine within a row and authored entries are constant inside
