@@ -690,6 +690,11 @@ bool field_entry(
     return true;
 }
 
+bool is_scenery(gba::GbaBus* bus, std::uint32_t object);
+bool field_content_x_bounds(
+    gba::GbaBus* bus, std::uint32_t object,
+    int* out_min_x, int* out_max_x);
+
 bool field_screen_entry(
     gba::GbaBus* bus, int bg, int hardware_x, int screen_y,
     std::uint16_t* out_entry) {
@@ -718,9 +723,19 @@ bool field_screen_entry(
         chunk_x * 256 + hofs + (hofs < kFieldCacheBiasX ? 256 : 0);
     const int layer_scroll_y =
         chunk_y * 256 + vofs + (vofs < kFieldCacheBiasY ? 256 : 0);
+    int world_x = layer_scroll_x + hardware_x;
+    // (Hyperbolic addition.) Scenery goes on past its end by repeating its
+    // last 256 pixels, the width of one authored chunk. Only the added margins
+    // ever get here; the game's own 240 pixels always lie inside.
+    int content_min = 0, content_max = 0;
+    if (is_scenery(bus, object) &&
+        field_content_x_bounds(bus, object, &content_min, &content_max) &&
+        content_max - content_min >= 256) {
+        while (world_x < content_min) world_x += 256;
+        while (world_x >= content_max) world_x -= 256;
+    }
     return field_entry(
-        bus, object, layer_scroll_x + hardware_x,
-        layer_scroll_y + screen_y, out_entry);
+        bus, object, world_x, layer_scroll_y + screen_y, out_entry);
 }
 
 int layer_scroll_x(gba::GbaBus* bus, int bg, std::uint32_t object) {
@@ -792,26 +807,40 @@ bool field_content_x_bounds(
     return true;
 }
 
+// (Hyperbolic addition.) Layers that move with the camera one to one are the
+// field; slower ones are scenery behind it (clouds, sky) and end elsewhere.
+bool is_scenery(gba::GbaBus* bus, std::uint32_t object) {
+    return ewram32(bus, object + 0x3Cu) != 1024u;
+}
+
 int calculate_view_shift(gba::GbaBus* bus) {
     if (!bus)
         return 0;
     resolve_field_objects(bus);
-    int minimum = std::numeric_limits<int>::min();
-    int maximum = std::numeric_limits<int>::max();
+    int minimum = std::numeric_limits<int>::max();
+    int maximum = std::numeric_limits<int>::min();
     bool constrained = false;
+    // (Hyperbolic change: only the field decides the framing. Counting the
+    // scenery as well split the difference between two edges, so that both the
+    // ground and the sky stopped short of the picture's sides. And the widest
+    // field layer counts: a small foreground piece must not narrow the scene.)
+    bool field = false;
+    for (int bg = 0; bg < 4; ++bg)
+        field |= g_field_objects[bg] && !is_scenery(bus, g_field_objects[bg]);
     for (int bg = 0; bg < 4; ++bg) {
         const std::uint32_t object = g_field_objects[bg];
         int content_min = 0;
         int content_max = 0;
-        if (!object || !field_content_x_bounds(
+        if (!object || (field && is_scenery(bus, object)) ||
+            !field_content_x_bounds(
                 bus, object, &content_min, &content_max)) {
             continue;
         }
         const int scroll = layer_scroll_x(bus, bg, object);
-        minimum = std::max(
+        minimum = std::min(
             minimum, static_cast<int>(g_ws_extra_left) +
                 content_min - scroll);
-        maximum = std::min(
+        maximum = std::max(
             maximum, content_max - scroll - 240 -
                 static_cast<int>(g_ws_extra_right));
         constrained = true;
@@ -839,6 +868,27 @@ int calculate_view_shift(gba::GbaBus* bus) {
     // the native viewport (and its actors) out of the host output.
     return std::clamp(shift, -static_cast<int>(g_ws_extra_right),
                       static_cast<int>(g_ws_extra_left));
+}
+
+// Where a map is narrower than the view there are bars beside it. The health
+// strip then starts at the map's edge and not on top of the bar. (Hyperbolic
+// addition; elsewhere this is zero.)
+int hud_inset(gba::GbaBus* bus) {
+    int left = std::numeric_limits<int>::max();
+    int right = std::numeric_limits<int>::min();
+    for (int bg = 0; bg < 4; ++bg) {
+        const std::uint32_t object = g_field_objects[bg];
+        int content_min = 0, content_max = 0;
+        if (!object) continue;
+        if (is_scenery(bus, object)) return 0;   // it goes on beside the map: no bars
+        if (!field_content_x_bounds(bus, object, &content_min, &content_max)) continue;
+        const int origin = static_cast<int>(g_ws_extra_left) - layer_scroll_x(bus, bg, object);
+        left = std::min(left, origin + content_min);
+        right = std::max(right, origin + content_max);
+    }
+    const int view = 240 + static_cast<int>(g_ws_extra_left + g_ws_extra_right);
+    return left < right && right - left < view
+        ? std::max(0, left - g_render_view_shift) : 0;
 }
 
 extern "C" int buus_fury_bg_x_provider(
@@ -902,7 +952,7 @@ extern "C" int buus_fury_obj_x_provider(
     if (x < 96 && y < 32 &&
         (graphic == 0x0766u || graphic == 0x0776u || graphic == 0x077Eu ||
          is_health_strip_piece(bus, attr0, attr1, graphic))) {
-        *out_x = x - static_cast<int>(g_ws_extra_left);
+        *out_x = x - static_cast<int>(g_ws_extra_left) + hud_inset(bus);
         return 1;
     }
 

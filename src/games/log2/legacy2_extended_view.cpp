@@ -566,6 +566,26 @@ int calculate_view_shift(gba::GbaBus* bus) {
     return shift;
 }
 
+// Where a map is narrower than the view there are bars beside it. The health
+// strip then starts at the map's edge and not on top of the bar. (Hyperbolic
+// addition; elsewhere this is zero.)
+int hud_inset(gba::GbaBus* bus) {
+    const int shift = calculate_view_shift(bus);
+    int left = std::numeric_limits<int>::max();
+    int right = std::numeric_limits<int>::min();
+    for (int bg = 0; bg < 4; ++bg) {
+        const std::uint32_t object = g_field_objects[bg];
+        int content_min = 0, content_max = 0;
+        if (!object || !field_content_x_bounds(bus, object, &content_min, &content_max))
+            continue;
+        const int origin = static_cast<int>(g_ws_extra_left) - layer_scroll_x(bus, bg);
+        left = std::min(left, origin + content_min);
+        right = std::max(right, origin + content_max);
+    }
+    const int view = 240 + static_cast<int>(g_ws_extra_left + g_ws_extra_right);
+    return left < right && right - left < view ? std::max(0, left - shift) : 0;
+}
+
 extern "C" int legacy2_bg_x_provider(
     int bg, int output_x, int screen_y, int* out_hardware_x) {
     gba::GbaBus* bus = active_bus();
@@ -664,7 +684,7 @@ extern "C" int legacy2_obj_x_provider(
     const bool area_name = y >= 112 && y <= 160 &&
         tile >= 0x1F0u && tile <= 0x260u;
     if (health || area_name || is_text_box_piece(attr0, attr1, attr2)) {
-        *out_x = health ? x - static_cast<int>(g_ws_extra_left) : x;
+        *out_x = health ? x - static_cast<int>(g_ws_extra_left) + hud_inset(bus) : x;
         return 1;
     }
 

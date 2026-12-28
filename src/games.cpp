@@ -40,6 +40,7 @@ void configure_log(gbarecomp::RunOptions& opts) {
     opts.max_resize_view_width = 480;
     opts.resize_driven_view = true;
     opts.extended_view_init = &legacy::install_extended_view;
+    opts.stick_four_way = true;            // this game has no diagonal walking; the other two do
     opts.audio_direct_source = hyperbolic_webfoot_source("log");
     opts.presentation_request = [](gbarecomp::RunOptions::PresentationRequest* request) {
         request->native_view = !legacy::has_authored_view();
