@@ -40,16 +40,25 @@ fi
 if ! current; then
     # Emptied first and written last: until then the folder counts as unfinished.
     : > "$DATA/.build-stamp"
-    # Replace the shipped mod packages and game configs wholesale (a removed
-    # preloaded mod must go).
-    rm -rf "$DATA/mods/packages" "$DATA/lib" "$DATA/games"
-    mkdir -p "$DATA/mods"
+    # Replace the shipped game configs and mod packages, and nothing else in the
+    # mods folder: packages the player added stay. The list says what earlier
+    # versions put there, so a preloaded mod that is no longer shipped goes too.
+    rm -rf "$DATA/lib" "$DATA/games"
+    mkdir -p "$DATA/mods/packages"
+    {
+        cat "$DATA/mods/.shipped" 2>/dev/null || true
+        ls "$PAYLOAD/mods/packages"
+    } | while IFS= read -r package; do
+        case "$package" in ""|.*|*/*) continue ;; esac
+        rm -rf "$DATA/mods/packages/$package"
+    done
     # cp -R keeps the tree; no -p, so files become the player's own and writable.
     for item in Hyperbolic gbarecomp-hqx.so lib assets games third-party licenses \
                 recomplauncher.json README.txt THIRD_PARTY_NOTICES.md; do
         [ -e "$PAYLOAD/$item" ] && cp -R "$PAYLOAD/$item" "$DATA/"
     done
     cp -R "$PAYLOAD/mods/packages" "$DATA/mods/"
+    ls "$PAYLOAD/mods/packages" > "$DATA/mods/.shipped"
     mkdir -p "$DATA/roms" "$DATA/bios" "$DATA/saves"
     cp "$PAYLOAD/roms/PUT YOUR ROMS HERE.txt" "$DATA/roms/"
     cp "$PAYLOAD/bios/PUT YOUR BIOS HERE.txt" "$DATA/bios/"

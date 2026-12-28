@@ -16,6 +16,7 @@
 
 #if defined(__APPLE__)
 
+#include <algorithm>
 #include <mach-o/dyld.h>
 #include <sys/xattr.h>
 #include <unistd.h>
@@ -95,8 +96,21 @@ void sync_shipped_files(const fs::path& resources, const fs::path& data) {
     const std::string stamp = read_all(resources / ".build-stamp");
     if (!stamp.empty() && read_all(data / ".build-stamp") == stamp) return;
 
-    // A removed preloaded mod must go: replace the shipped packages wholesale.
-    fs::remove_all(data / "mods" / "packages", ec);
+    // Replace the mod packages the app ships, and only those: packages the player
+    // added stay. The list says what earlier versions put there, so a preloaded
+    // mod that is no longer shipped goes too.
+    const fs::path shipped = resources / "mods" / "packages", list = data / "mods" / ".shipped";
+    std::string names = read_all(list), now;
+    for (auto it = fs::directory_iterator(shipped, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
+        now += it->path().filename().string() + "\n";
+    names += "\n" + now;
+    for (std::size_t at = 0; at < names.size();) {
+        const std::size_t end = std::min(names.find('\n', at), names.size());
+        const std::string name = names.substr(at, end - at);
+        if (!name.empty() && name[0] != '.' && name.find('/') == std::string::npos)
+            fs::remove_all(data / "mods" / "packages" / name, ec);
+        at = end + 1;
+    }
     bool ok = true;
     for (const char* item : {"assets", "games", "third-party", "licenses",
                              "recomplauncher.json", "README.txt", "THIRD_PARTY_NOTICES.md"}) {
@@ -106,6 +120,7 @@ void sync_shipped_files(const fs::path& resources, const fs::path& data) {
     if (fs::exists(resources / "mods" / "packages", ec)) {
         fs::create_directories(data / "mods", ec);
         ok = copy_writable(resources / "mods" / "packages", data / "mods" / "packages") && ok;
+        std::ofstream(list, std::ios::binary) << now;
     }
     for (const char* dir : {"roms", "bios", "saves"}) fs::create_directories(data / dir, ec);
     for (const char* hint : {"roms/PUT YOUR ROMS HERE.txt", "bios/PUT YOUR BIOS HERE.txt"}) {

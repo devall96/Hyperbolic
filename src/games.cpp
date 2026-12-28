@@ -8,6 +8,7 @@
 #include "runtime.h"
 #include "view_config.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 
@@ -74,7 +75,11 @@ void configure_log(gbarecomp::RunOptions& opts) {
     opts.stick_four_way = true;            // this game has no diagonal walking; the other two do
     opts.audio_direct_source = hyperbolic_webfoot_source("log");
     opts.presentation_request = [](gbarecomp::RunOptions::PresentationRequest* request) {
-        request->native_view = !legacy::has_authored_view();
+        // The game's own fades begin with a frame or two that fit no map: the
+        // picture stays as it is until that has lasted a moment.
+        static int without = 0;
+        without = legacy::has_authored_view() ? 0 : std::min(without + 1, 100);
+        request->native_view = without >= 4;
         request->black_bars = false;
     };
 }

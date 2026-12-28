@@ -184,6 +184,37 @@ bool field_entry(gba::GbaBus* bus, const Map& map, int bg,
     return true;
 }
 
+// When the game goes to another map it sets the pointer first and copies the
+// screens a frame later. Until then its copies are the old place's, and the rest
+// of the picture would come from the new one.
+bool copies_belong_to_map(gba::GbaBus* bus, const Map& map) {
+    int same = 0, compared = 0;
+    for (int tile = 0; tile < kScreenTilesWide * kScreenTilesHigh; tile += 13) {
+        const int column = map.loaded_column, row = map.loaded_row;
+        if (column < 0 || column >= map.columns || row < 0 || row >= map.rows) return false;
+        const std::uint8_t* slot = rom_at(bus, map.planes[3] +
+            static_cast<std::uint32_t>(row * map.columns + column) * 4u, 4u);
+        const std::uint8_t* tiles = slot ? rom_at(bus, le(slot, 4u), kScreenBytes) : nullptr;
+        if (!tiles) return true;   // an empty screen says nothing
+        ++compared;
+        same += ewram16(bus, kFieldSources[3] + static_cast<std::uint32_t>(tile * 2)) ==
+            le(tiles + tile * 2, 2u);
+    }
+    return same * 2 >= compared;
+}
+
+// The game unpacks a screen's graphics when the camera comes near it, later than
+// the wide view shows it. Until then its tiles are blank and the white backdrop
+// shines through.
+bool tile_is_blank(const gba::GbaBus* bus, std::uint16_t entry, unsigned control) {
+    if ((entry & 0x03FFu) == 0u) return false;   // empty on purpose
+    const std::uint32_t bytes = (control & 0x80u) ? 64u : 32u;
+    const std::uint32_t at = ((control >> 2) & 3u) * 0x4000u + (entry & 0x03FFu) * bytes;
+    if (at + bytes > 0x10000u) return false;
+    const std::uint8_t* tile = bus->vram_ptr() + at;
+    return std::all_of(tile, tile + bytes, [](std::uint8_t pixel) { return pixel == 0u; });
+}
+
 std::uint16_t hardware_entry(
     gba::GbaBus* bus, int bg, int hardware_x, int screen_y) {
     const std::uint16_t cnt =
@@ -213,7 +244,8 @@ void resolve_field_camera(gba::GbaBus* bus, int screen_y) {
     g_field.valid = false;
     g_field.shift = 0;
     Map map;
-    if (!g_ws_active || !is_overworld(bus) || !read_map(bus, &map)) return;
+    if (!g_ws_active || !is_overworld(bus) || !read_map(bus, &map) ||
+        !copies_belong_to_map(bus, map)) return;
 
     // The scroll registers hold what this picture shows, but only their low
     // eight bits matter to the 256-pixel ring. The game's camera supplies the
@@ -306,16 +338,37 @@ extern "C" int legacy_tilemap_provider(
     int bg, int hardware_x, int screen_y, std::uint16_t* out_entry) {
     gba::GbaBus* bus = active_bus();
     if (!out_entry || !g_ws_active || bg < 1 || bg > 3 || !is_overworld(bus)) {
-        return gba::kWsTilemapUnavailable;
+        return hardware_x >= 0 && hardware_x < 240
+            ? gba::kWsTilemapKeepWrapped : gba::kWsTilemapUnavailable;
     }
     resolve_field_camera(bus, screen_y);
-    if (!g_field.valid) return gba::kWsTilemapUnavailable;
+    // The first original column, too (g_ws_tilemap_first_column).
+    const int otherwise = hardware_x >= 0 && hardware_x < 240
+        ? gba::kWsTilemapKeepWrapped : gba::kWsTilemapUnavailable;
+    if (!g_field.valid) return otherwise;
 
     const int world_x = g_field.camera_x + hardware_x;
     const int world_y = g_field.camera_y + screen_y;
     if (world_x < 0 || world_y < 0 ||
         !field_entry(bus, g_field.map, bg, world_x >> 3, world_y >> 3, out_entry)) {
-        return gba::kWsTilemapUnavailable;
+        return otherwise;
+    }
+    // The ground under everything: carry on what lies nearer to the original
+    // picture until the right piece is there.
+    if (bg == 3) {
+        const unsigned control = bus->io().read16(0x00Eu);
+        if (tile_is_blank(bus, *out_entry, control)) {
+            const int step = hardware_x < 120 ? 1 : -1;
+            for (int away = 1; away <= 60; ++away) {
+                std::uint16_t near = 0;
+                if (!field_entry(bus, g_field.map, bg, (world_x >> 3) + step * away,
+                                 world_y >> 3, &near)) break;
+                if ((near & 0x03FFu) != 0u && !tile_is_blank(bus, near, control)) {
+                    *out_entry = near;
+                    break;
+                }
+            }
+        }
     }
     return gba::kWsTilemapReplace;
 }
@@ -451,13 +504,15 @@ bool in_single_screen_room() {
 bool has_authored_view() {
     gba::GbaBus* bus = active_bus();
     Map map;
-    return is_overworld(bus) && read_map(bus, &map) && map.columns >= 2;
+    return is_overworld(bus) && read_map(bus, &map) && map.columns >= 2 &&
+        copies_belong_to_map(bus, map);
 }
 
 void install_extended_view(std::uint32_t, std::uint32_t) {
     g_field = {};
     gba::g_ws_tilemap_provider = &legacy_tilemap_provider;
     gba::g_ws_authored_margin_layers = 1;
+    gba::g_ws_tilemap_first_column = 8;
     gba::g_ws_bg_x_provider = &legacy_bg_x_provider;
     gba::g_ws_bg_x_provider_layers = 0xFu;
     gba::g_ws_obj_attr_x_provider = &legacy_hud_obj_x_provider;
