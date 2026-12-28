@@ -1166,15 +1166,62 @@ extern "C" int buus_fury_bus_read_override(
     return 1;
 }
 
-// Whether a tile shows nothing but one flat colour. Houses are drawn on black
-// tiles; the pixel numbers tell, whatever a fade is doing to the colours.
-bool is_flat_tile(gba::GbaBus* bus, int bg, std::uint16_t entry) {
+// What a background tile looks like: nothing, plain black (the space around a
+// room is drawn like that), something with holes, or a full picture.
+enum class TileLook { kClear, kFlat, kHoles, kFull };
+
+unsigned background_colour(gba::GbaBus* bus, unsigned index) {
+    const std::uint8_t* at = bus->pal_ptr() + (index & 0xFFu) * 2u;
+    return at[0] | (static_cast<unsigned>(at[1]) << 8);
+}
+
+// While a scene fades in, every colour starts out black.
+bool faded_out(gba::GbaBus* bus) {
+    for (unsigned i = 0; i < 256u; ++i) {
+        const unsigned colour = background_colour(bus, i);
+        if ((colour & 31u) >= 8u || ((colour >> 5) & 31u) >= 8u || ((colour >> 10) & 31u) >= 8u)
+            return false;
+    }
+    return true;
+}
+
+TileLook tile_look(gba::GbaBus* bus, int bg, std::uint16_t entry, bool faded) {
     const unsigned control = bus->io().read16(0x008u + static_cast<std::uint32_t>(bg * 2));
     const std::uint32_t bytes = (control & 0x80u) ? 64u : 32u;
     const std::uint32_t at = ((control >> 2) & 3u) * 0x4000u + (entry & 0x03FFu) * bytes;
-    if (at + bytes > 0x10000u) return false;
+    if ((entry & 0x03FFu) == 0u) return TileLook::kClear;
+    if (at + bytes > 0x10000u) return TileLook::kFull;
     const std::uint8_t* tile = bus->vram_ptr() + at;
-    return std::all_of(tile, tile + bytes, [tile](std::uint8_t pixel) { return pixel == tile[0]; });
+    if (std::all_of(tile, tile + bytes, [tile](std::uint8_t pixel) { return pixel == tile[0]; }))
+    {
+        if (tile[0] == 0u) return TileLook::kClear;
+        const unsigned index = (control & 0x80u) ? tile[0] : ((entry >> 12) * 16u + (tile[0] & 15u));
+        return faded || background_colour(bus, index) == 0u ? TileLook::kFlat : TileLook::kFull;
+    }
+    return std::find(tile, tile + bytes, std::uint8_t{0}) != tile + bytes
+        ? TileLook::kHoles : TileLook::kFull;
+}
+
+// Is there a piece of the map to see at this place, or only black? The topmost
+// tile decides: a room's black can lie over an ordinary floor. Layers that are
+// blended over the rest, such as light and shadow, don't count.
+bool shows_map(gba::GbaBus* bus, int x, int y, bool faded) {
+    const unsigned blend = bus->io().read16(0x050u);
+    const bool see_through = ((blend >> 6) & 3u) == 1u && (bus->io().read16(0x052u) & 0x1F00u) != 0u;
+    bool drawn = false;
+    for (unsigned priority = 0; priority < 4u; ++priority) {
+        for (int bg = 0; bg < 4; ++bg) {
+            std::uint16_t entry = 0;
+            if (!g_field_objects[bg] || (see_through && ((blend >> bg) & 1u) != 0u) ||
+                (bus->io().read16(0x008u + static_cast<std::uint32_t>(bg * 2)) & 3u) != priority ||
+                !field_screen_entry(bus, bg, x, y, &entry)) continue;
+            const TileLook look = tile_look(bus, bg, entry, faded);
+            if (look == TileLook::kFlat) return drawn;
+            if (look == TileLook::kFull) return true;
+            drawn |= look == TileLook::kHoles;
+        }
+    }
+    return drawn;
 }
 
 }  // namespace
@@ -1217,27 +1264,27 @@ int narrow_scene_width() {
     static bool open_air = false;
     static std::uint64_t since = 0;
     static int looks = 0;
+    static bool in_the_dark = true;
     const auto* ppu = gbarecomp::active_ppu();
     const std::uint64_t frame = ppu ? ppu->frame_count() : 0;
     if (resources != known || frame < since) {
         known = resources;
         since = frame;
         looks = 0;
+        in_the_dark = true;
     }
     static constexpr std::uint64_t kLooks[] = {0, 10, 40, 90};
-    if (looks < 4 && frame - since >= kLooks[looks]) {
-        ++looks;
+    // One more look as soon as the scene has faded in enough to tell black.
+    const bool faded = in_the_dark && faded_out(bus);
+    const bool due = looks < 4 && frame - since >= kLooks[looks];
+    if (due || (in_the_dark && !faded)) {
+        looks += due;
+        in_the_dark = faded;
         int cells = 0, empty = 0;
         for (int y = -1024; y < 1024; y += 8) {
             int row_cells = 0, row_empty = 0;
             for (int x = left; x < right; x += 8) {
-                bool drawn = false;
-                for (int bg = 0; bg < 4 && !drawn; ++bg) {
-                    std::uint16_t entry = 0;
-                    drawn = g_field_objects[bg] &&
-                        field_screen_entry(bus, bg, x, y, &entry) &&
-                        (entry & 0x03FFu) != 0u && !is_flat_tile(bus, bg, entry);
-                }
+                const bool drawn = shows_map(bus, x, y, faded);
                 ++row_cells;
                 row_empty += !drawn;
             }
