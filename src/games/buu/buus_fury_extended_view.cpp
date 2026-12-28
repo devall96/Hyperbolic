@@ -891,6 +891,34 @@ int hud_inset(gba::GbaBus* bus) {
         ? std::max(0, left - g_render_view_shift) : 0;
 }
 
+// (Hyperbolic addition.) Weather such as rain is a layer without a field map,
+// drawn half transparent over the scene and made to repeat every 256 pixels,
+// just as the hardware does. In the wide picture it goes on repeating over the
+// added margins, as far as the map reaches. Opaque layers without a map (text,
+// menus) stay as they are.
+bool is_weather_layer(gba::GbaBus* bus, int bg) {
+    if (g_field_objects[bg]) return false;
+    const unsigned blend = bus->io().read16(0x050u);
+    return ((blend >> 6) & 3u) == 1u && ((blend >> bg) & 1u) != 0u;
+}
+
+// The part of the wide picture the map covers, in output columns.
+void map_columns(gba::GbaBus* bus, int* out_left, int* out_right) {
+    int left = std::numeric_limits<int>::max();
+    int right = std::numeric_limits<int>::min();
+    for (int bg = 0; bg < 4; ++bg) {
+        const std::uint32_t object = g_field_objects[bg];
+        int content_min = 0, content_max = 0;
+        if (!object || !field_content_x_bounds(bus, object, &content_min, &content_max))
+            continue;
+        const int origin = static_cast<int>(g_ws_extra_left) - layer_scroll_x(bus, bg, object) - g_render_view_shift;
+        left = std::min(left, origin + content_min);
+        right = std::max(right, origin + content_max);
+    }
+    *out_left = left;
+    *out_right = right;
+}
+
 extern "C" int buus_fury_bg_x_provider(
     int bg, int output_x, int screen_y, int* out_hardware_x) {
     gba::GbaBus* bus = active_bus();
@@ -918,6 +946,11 @@ extern "C" int buus_fury_bg_x_provider(
     // not movement of the guest camera. Apply one screen-space displacement
     // to every layer; each layer's own scroll already encodes its parallax.
     const int shift = g_render_view_shift;
+    if (is_weather_layer(bus, bg)) {
+        int left = 0, right = 0;
+        map_columns(bus, &left, &right);
+        if (output_x < left || output_x >= right) return -1;
+    }
     if (shift == 0)
         return 0;
 
@@ -931,9 +964,10 @@ extern "C" int buus_fury_tilemap_provider(
     if (!out_entry || bg < 0 || bg > 3 || !is_overworld(bus))
         return gba::kWsTilemapUnavailable;
 
-    if (!field_screen_entry(bus, bg, hardware_x, screen_y, out_entry))
-        return gba::kWsTilemapUnavailable;
-    return gba::kWsTilemapReplace;
+    if (field_screen_entry(bus, bg, hardware_x, screen_y, out_entry))
+        return gba::kWsTilemapReplace;
+    return is_weather_layer(bus, bg)
+        ? gba::kWsTilemapKeepWrapped : gba::kWsTilemapUnavailable;
 }
 
 extern "C" int buus_fury_obj_x_provider(

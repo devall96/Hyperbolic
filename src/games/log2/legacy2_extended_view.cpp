@@ -586,6 +586,34 @@ int hud_inset(gba::GbaBus* bus) {
     return left < right && right - left < view ? std::max(0, left - shift) : 0;
 }
 
+// (Hyperbolic addition.) Weather such as rain is a layer without a field map,
+// drawn half transparent over the scene and made to repeat every 256 pixels,
+// just as the hardware does. In the wide picture it goes on repeating over the
+// added margins, as far as the map reaches. Opaque layers without a map (text,
+// menus) stay as they are.
+bool is_weather_layer(gba::GbaBus* bus, int bg) {
+    if (g_field_objects[bg]) return false;
+    const unsigned blend = bus->io().read16(0x050u);
+    return ((blend >> 6) & 3u) == 1u && ((blend >> bg) & 1u) != 0u;
+}
+
+// The part of the wide picture the map covers, in output columns.
+void map_columns(gba::GbaBus* bus, int* out_left, int* out_right) {
+    int left = std::numeric_limits<int>::max();
+    int right = std::numeric_limits<int>::min();
+    for (int bg = 0; bg < 4; ++bg) {
+        const std::uint32_t object = g_field_objects[bg];
+        int content_min = 0, content_max = 0;
+        if (!object || !field_content_x_bounds(bus, object, &content_min, &content_max))
+            continue;
+        const int origin = static_cast<int>(g_ws_extra_left) - layer_scroll_x(bus, bg) - calculate_view_shift(bus);
+        left = std::min(left, origin + content_min);
+        right = std::max(right, origin + content_max);
+    }
+    *out_left = left;
+    *out_right = right;
+}
+
 extern "C" int legacy2_bg_x_provider(
     int bg, int output_x, int screen_y, int* out_hardware_x) {
     gba::GbaBus* bus = active_bus();
@@ -595,6 +623,11 @@ extern "C" int legacy2_bg_x_provider(
     const int hardware_x =
         output_x - static_cast<int>(g_ws_extra_left);
     const int shift = calculate_view_shift(bus);
+    if (is_weather_layer(bus, bg)) {
+        int left = 0, right = 0;
+        map_columns(bus, &left, &right);
+        if (output_x < left || output_x >= right) return -1;
+    }
     if (shift == 0)
         return 0;
     *out_hardware_x = hardware_x + shift;
@@ -611,7 +644,21 @@ int legacy2_bg_x_row_provider(int bg, int screen_y, int out_width,
     // BG row can prepare it; BG3 is not required to exist or be sampled.
     if (screen_y == 0) g_field_epoch.valid = false;
     const int shift = is_overworld(bus) ? calculate_view_shift(bus) : 0;
-    spans[0] = {0, out_width, -native_left + shift, 1, shift ? 1 : 0};
+    const int action = shift ? 1 : 0;
+    if (bus && is_overworld(bus) && is_weather_layer(bus, bg)) {
+        int left = 0, right = 0;
+        map_columns(bus, &left, &right);
+        left = std::clamp(left, 0, out_width);
+        right = std::clamp(right, left, out_width);
+        if (capacity < 3) return 0;
+        int count = 0;
+        if (left > 0) spans[count++] = {0, left, 0, 1, -1};
+        if (right > left)
+            spans[count++] = {left, right, left - native_left + shift, 1, action};
+        if (right < out_width) spans[count++] = {right, out_width, 0, 1, -1};
+        return count;
+    }
+    spans[0] = {0, out_width, -native_left + shift, 1, action};
     return 1;
 }
 #endif
@@ -621,9 +668,10 @@ extern "C" int legacy2_tilemap_provider(
     gba::GbaBus* bus = active_bus();
     if (!out_entry || bg < 0 || bg > 3 || !is_overworld(bus))
         return gba::kWsTilemapUnavailable;
-    if (!field_screen_entry(bus, bg, hardware_x, screen_y, out_entry))
-        return gba::kWsTilemapUnavailable;
-    return gba::kWsTilemapReplace;
+    if (field_screen_entry(bus, bg, hardware_x, screen_y, out_entry))
+        return gba::kWsTilemapReplace;
+    return is_weather_layer(bus, bg)
+        ? gba::kWsTilemapKeepWrapped : gba::kWsTilemapUnavailable;
 }
 
 // (Hyperbolic addition.) Text boxes are built from the largest object sizes
