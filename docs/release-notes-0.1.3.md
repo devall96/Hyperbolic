@@ -24,7 +24,7 @@
 **Each game builds itself again once** the first time you start it after this update. Your saves and settings stay, with one exception for some folder names on Windows (see the known limits).
 
 ### Known limits
-- **Widescreen is still experimental.** A person has played long stretches of all three games with it, and many recorded places were compared with the original picture, but no game has been played to the end. If something looks wrong at the sides, please report where you were.
+- **Widescreen is still experimental.** A person has played several areas of all three games with it, a few hours in all, and many recorded places were compared with the original picture, but no game has been played to the end. If something looks wrong at the sides, please report where you were.
 - **Widescreen needs a little more work per frame.** Our test machines hold full speed.
 - **Windows may warn about this download or block it,** because it isn't signed. If you see *Windows protected your PC*, choose *More info*, then *Run anyway*, if you trust this download.
 - **Smart App Control (Windows 11) blocks Hyperbolic while it is on.** It refuses unsigned programs it doesn't know, and that includes the game Hyperbolic builds on your PC. On our test PC 0.1.1 didn't start at all with it on; a test build of this version opened, but couldn't build a game.

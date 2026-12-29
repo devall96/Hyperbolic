@@ -44,12 +44,10 @@ BIOS.
 > way, don't run this.
 
 > [!WARNING]
-> **Early.** All three games start and reach play, but only the opening, the first areas and one more scene of each game
-> have been run, mostly by scripts. None has been played through on Hyperbolic. Some parts of the games still run in a
-> slower fallback mode and can stutter. Saving and loading, save states and controllers work in the first areas of all
-> three games; rewind isn't tested. By hand there have only been short sessions: *The Legacy of Goku II* and
-> *Buu's Fury* on Windows and *The Legacy of Goku* on Linux, each with a PS5 controller, and all three on one
-> MacBook Air (M4), about 7 minutes each. No controller is confirmed on a Mac yet, and nobody has played it on a Steam Deck.
+> **Early.** All three games start and reach play, and a person has played several areas of each, a few hours in all on a
+> Windows laptop and less on a MacBook Air (M4). None has been played through on Hyperbolic. Some parts of the games still
+> run in a slower fallback mode and can stutter. Saving and loading, save states and controllers work in the areas played;
+> rewind isn't tested. On Linux the games have mostly been run by scripts, and nobody has played it on a Steam Deck.
 >
 > **Believe it or not, I made this so I could play it!** That's the reason behind nearly all of my projects: I want to
 > play these games myself, in a nicer way than I could before. I do play them, but between the holidays and dental work,

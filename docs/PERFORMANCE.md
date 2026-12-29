@@ -17,8 +17,8 @@ route is run four times, two "cold" (the runtime's `recomp_cache` cleared first)
 | Buu's Fury | 10,800 | boot 0, menus 900, intro scenes 1400, dialogue 5000, overworld 6900 |
 
 Not covered yet: a real fight (the route only swings at the air), later areas, the pause menu and saving, and the
-adaptive widescreen. Cold and warm runs are the same in practice: all three games run fully static, so nothing is
-compiled at run time and the cache stays empty.
+adaptive widescreen. Cold and warm runs are the same in practice on this route: it stays in code that is
+built ahead of time. Some later parts of the games run in a slower fallback mode.
 
 ## Results
 
