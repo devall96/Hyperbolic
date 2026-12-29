@@ -16,6 +16,7 @@
 
 ### 🔧 What's fixed
 - **A controller stick walks straight.** A stick held slightly off made your character step diagonally now and then.
+- **A controller that stops answering no longer keeps its last button pressed.** Until now that lasted until the controller came back, and a conversation could stand still even when you used the keyboard. Now the button is let go after a good half second, and the keyboard keeps working.
 - **The in-game menu no longer jumps back to a resting mouse.** With the pointer lying on the menu, a controller or the arrow keys couldn't get away from that row.
 - **Cheats switched on for one game no longer keep the other two from starting.**
 - **The text on the launcher's first screen grows with its window,** so it stays readable on a large screen. On Linux desktops with scaling (X11), that screen, the build window and the game no longer open far too small. If you had raised the window scale to make up for it, lower it again.
