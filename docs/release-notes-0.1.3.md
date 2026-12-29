@@ -18,6 +18,9 @@
 - **A controller stick walks straight.** A stick held slightly off made your character step diagonally now and then.
 - **The in-game menu no longer jumps back to a resting mouse.** With the pointer lying on the menu, a controller or the arrow keys couldn't get away from that row.
 - **Cheats switched on for one game no longer keep the other two from starting.**
+- **The launcher's text grows with its window,** so it stays readable on a large screen. On Linux desktops with scaling (X11), the launcher, the build window and the game no longer open far too small.
+- **Settings from the in-game menu stay when you use a game's settings page.** Until now, a few of them, such as the blurred side bars, went back to their defaults.
+- **Controller buttons you cleared stay cleared** when you update from an older version.
 - **Linux and Mac: updating keeps mods you added yourself.** Until now, every update emptied the folder with the mod packages. **This update can only protect them from now on:** it replaces just the packages that come with Hyperbolic.
 - **The Legacy of Goku II and Buu's Fury: the picture and the console's timing signals are handled in the console's order.** This also applies with widescreen off. In our comparison the picture is the same as in 0.1.2.
 

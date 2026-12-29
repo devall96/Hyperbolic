@@ -21,6 +21,8 @@
 #include "launch_checks.h"
 
 #if defined(GBAGAME_RECOMP_UI)
+#include "desktop_scale.h"
+
 #include <SDL.h>
 #include <SDL_opengl.h>
 #include "imgui.h"
@@ -187,9 +189,9 @@ constexpr unsigned kBg = 0x0B0B1A, kPanel = 0x15152B, kPanelHi = 0x1E1E3C, kText
 void draw_hyperbola(ImDrawList* dl, ImVec2 centre, float size, ImU32 colour, ImU32 faint,
                     float thickness) {
     dl->AddLine(ImVec2(centre.x - size, centre.y - size), ImVec2(centre.x + size, centre.y + size),
-                faint, 1.0f);
+                faint, std::max(1.0f, thickness * 0.25f));
     dl->AddLine(ImVec2(centre.x - size, centre.y + size), ImVec2(centre.x + size, centre.y - size),
-                faint, 1.0f);
+                faint, std::max(1.0f, thickness * 0.25f));
     const float a = size * 0.32f;
     for (int side = -1; side <= 1; side += 2) {
         dl->PathClear();
@@ -287,8 +289,14 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
 #if defined(__APPLE__)
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
 #endif
+    // The layout is made for kBaseW x kBaseH and grows with the window, so the text
+    // stays readable on a large or high-resolution screen.
+    constexpr int kBaseW = 1120, kBaseH = 630, kMinW = 860, kMinH = 520;
+    const float desktop = gbarecomp::x11_window_scale(kBaseW, kBaseH);
     SDL_Window* window = SDL_CreateWindow("Hyperbolic", SDL_WINDOWPOS_CENTERED,
-                                          SDL_WINDOWPOS_CENTERED, 1120, 630,
+                                          SDL_WINDOWPOS_CENTERED,
+                                          static_cast<int>(kBaseW * desktop),
+                                          static_cast<int>(kBaseH * desktop),
                                           SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI |
                                               SDL_WINDOW_RESIZABLE);
     // To the front with keyboard focus, as recomp-ui's launcher does: started
@@ -306,7 +314,8 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
         SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER);
         return {};
     }
-    SDL_SetWindowMinimumSize(window, 860, 520);
+    SDL_SetWindowMinimumSize(window, static_cast<int>(kMinW * desktop),
+                             static_cast<int>(kMinH * desktop));
     SDL_GL_MakeCurrent(window, gl);
     SDL_GL_SetSwapInterval(1);
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
@@ -326,25 +335,40 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
     ImFont* small = nullptr;
     ImFont* title = nullptr;
     ImFont* big = nullptr;
-    {
-        std::string fonts = "assets/fonts/";
-        if (char* base = SDL_GetBasePath()) {
-            fonts = std::string(base) + "assets/fonts/";
-            SDL_free(base);
-        }
-        // Kanit for text, Bangers (ui_title) for the name and the card titles.
+    std::string fonts = "assets/fonts/";
+    if (char* base = SDL_GetBasePath()) {
+        fonts = std::string(base) + "assets/fonts/";
+        SDL_free(base);
+    }
+    // Kanit for text, Bangers (ui_title) for the name and the card titles.
+    auto load_fonts = [&](float zoom) {
         const std::string body_ttf = fonts + "ui_body.ttf", bold_ttf = fonts + "ui_title.ttf";
         std::error_code ec;
+        io.Fonts->Clear();
+        body = small = title = big = nullptr;
         const ImWchar* ranges = io.Fonts->GetGlyphRangesDefault();
         if (fs::exists(fs::u8path(body_ttf), ec)) {
-            body = io.Fonts->AddFontFromFileTTF(body_ttf.c_str(), 20.0f, nullptr, ranges);
-            small = io.Fonts->AddFontFromFileTTF(body_ttf.c_str(), 16.0f, nullptr, ranges);
+            body = io.Fonts->AddFontFromFileTTF(body_ttf.c_str(), 20.0f * zoom, nullptr, ranges);
+            small = io.Fonts->AddFontFromFileTTF(body_ttf.c_str(), 16.0f * zoom, nullptr, ranges);
         }
         if (fs::exists(fs::u8path(bold_ttf), ec)) {
-            title = io.Fonts->AddFontFromFileTTF(bold_ttf.c_str(), 26.0f, nullptr, ranges);
-            big = io.Fonts->AddFontFromFileTTF(bold_ttf.c_str(), 44.0f, nullptr, ranges);
+            title = io.Fonts->AddFontFromFileTTF(bold_ttf.c_str(), 26.0f * zoom, nullptr, ranges);
+            big = io.Fonts->AddFontFromFileTTF(bold_ttf.c_str(), 44.0f * zoom, nullptr, ranges);
         }
-    }
+    };
+    // Layout units to window units, in steps so that dragging the window's edge
+    // doesn't make new fonts for every pixel. A window under the base size keeps
+    // the text as it is and narrows the cards.
+    auto wanted_zoom = [&]() {
+        int w = 0, h = 0;
+        SDL_GetWindowSize(window, &w, &h);
+        const float fit = std::min(w / static_cast<float>(kBaseW), h / static_cast<float>(kBaseH));
+        const float zoom = std::max(fit, std::min({desktop, w / static_cast<float>(kMinW),
+                                                   h / static_cast<float>(kMinH)}));
+        return std::clamp(std::floor(zoom * 20.0f + 0.01f) / 20.0f, 1.0f, 6.0f);
+    };
+    float zoom = wanted_zoom();
+    load_fonts(zoom);
     ImGui_ImplSDL2_InitForOpenGL(window, gl);
     ImGui_ImplOpenGL3_Init("#version 150");
 
@@ -459,6 +483,13 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
             if (art_made[i].exchange(0))
                 load_tga(fs::u8path(exe_dir) / hb_boxart_file(*cards[i].game), art[i]);
 
+        if (const float now = wanted_zoom(); now != zoom) {
+            zoom = now;
+            ImGui_ImplOpenGL3_DestroyFontsTexture();
+            load_fonts(zoom);
+            ImGui_ImplOpenGL3_CreateFontsTexture();
+        }
+        const auto px = [zoom](float v) { return v * zoom; };
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplSDL2_NewFrame();
         ImGui::NewFrame();
@@ -473,25 +504,26 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
 
         // Header: the mark and the name.
-        const float margin = 40.0f;
+        const float margin = px(40);
         if (icon_tex.id) {
-            dl->AddImageRounded((ImTextureID)(intptr_t)icon_tex.id, ImVec2(margin, 32),
-                                ImVec2(margin + 52, 84), ImVec2(0, 0), ImVec2(1, 1),
-                                IM_COL32_WHITE, 11.0f);
+            dl->AddImageRounded((ImTextureID)(intptr_t)icon_tex.id, ImVec2(margin, px(32)),
+                                ImVec2(margin + px(52), px(84)), ImVec2(0, 0), ImVec2(1, 1),
+                                IM_COL32_WHITE, px(11));
         } else {
-            draw_hyperbola(dl, ImVec2(margin + 26, 58), 26, rgba(kAccent), rgba(kMuted, 0.35f), 3.0f);
+            draw_hyperbola(dl, ImVec2(margin + px(26), px(58)), px(26), rgba(kAccent),
+                           rgba(kMuted, 0.35f), px(3));
         }
         if (big) ImGui::PushFont(big);
-        dl->AddText(ImVec2(margin + 66, 32), rgba(kText), "Hyperbolic");
+        dl->AddText(ImVec2(margin + px(66), px(32)), rgba(kText), "Hyperbolic");
         if (big) ImGui::PopFont();
         if (small) ImGui::PushFont(small);
         const char* tagline = "Three Game Boy Advance action RPGs, recompiled for PC from your own ROMs";
-        dl->AddText(ImVec2(margin + 68, 84), rgba(kMuted), tagline);
+        dl->AddText(ImVec2(margin + px(68), px(84)), rgba(kMuted), tagline);
         if (small) ImGui::PopFont();
 
         // Cards.
         const int n = static_cast<int>(cards.size());
-        const float gap = 24.0f, top = 132.0f, bottom = 96.0f;
+        const float gap = px(24), top = px(132), bottom = px(96);
         const float card_w = (screen.x - margin * 2 - gap * (n - 1)) / n;
         const float card_h = screen.y - top - bottom;
         for (int i = 0; i < n; ++i) {
@@ -502,8 +534,8 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
             ImGui::PushID(i);
             // The card plays the game; its foot holds the Play and Settings
             // buttons, drawn below, so the card's own click area stops above them.
-            constexpr float kFootH = 40.0f + 28.0f;
-            if (ImGui::InvisibleButton("card", ImVec2(card_w, card_h - kFootH))) {
+            const float foot_h = px(40 + 28);
+            if (ImGui::InvisibleButton("card", ImVec2(card_w, card_h - foot_h))) {
                 selected = i;
                 play(i);
             }
@@ -515,10 +547,10 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
             // Each card wears its game's colours (src/games.cpp).
             const HbTheme& th = c.game->theme;
             const unsigned accent = th.accent;
-            dl->AddRectFilled(p0, p1, rgba(on ? th.panel_hovered : th.panel, dim ? 0.5f : 1.0f), 14.0f);
-            dl->AddRect(p0, p1, rgba(th.border, on ? 0.0f : 0.45f), 14.0f, 0, 1.5f);
+            dl->AddRectFilled(p0, p1, rgba(on ? th.panel_hovered : th.panel, dim ? 0.5f : 1.0f), px(14));
+            dl->AddRect(p0, p1, rgba(th.border, on ? 0.0f : 0.45f), px(14), 0, px(1.5f));
             // The art panel: a soft wash of the card's colour with the mark.
-            const ImVec2 a0(p0.x + 14, p0.y + 14), a1(p1.x - 14, p0.y + card_h * 0.48f);
+            const ImVec2 a0(p0.x + px(14), p0.y + px(14)), a1(p1.x - px(14), p0.y + card_h * 0.48f);
             dl->AddRectFilledMultiColor(a0, a1, rgba(th.background2), rgba(th.background2),
                                         rgba(th.background), rgba(th.background));
             dl->AddRectFilledMultiColor(a0, a1, rgba(th.accent2, dim ? 0.06f : 0.22f),
@@ -534,53 +566,53 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
                 const ImVec2 c((a0.x + a1.x) * 0.5f, (a0.y + a1.y) * 0.5f);
                 dl->AddImageRounded(static_cast<ImTextureID>(tex.id),
                                     ImVec2(c.x - w2, c.y - h2), ImVec2(c.x + w2, c.y + h2),
-                                    ImVec2(0, 0), ImVec2(1, 1), rgba(0xFFFFFF, dim ? 0.5f : 1.0f), 6.0f);
+                                    ImVec2(0, 0), ImVec2(1, 1), rgba(0xFFFFFF, dim ? 0.5f : 1.0f), px(6));
             } else {
                 draw_hyperbola(dl, ImVec2((a0.x + a1.x) * 0.5f, (a0.y + a1.y) * 0.5f),
                                (a1.y - a0.y) * 0.62f, rgba(accent, dim ? 0.35f : 1.0f),
-                               rgba(th.accent2, dim ? 0.10f : 0.45f), 4.0f);
+                               rgba(th.accent2, dim ? 0.10f : 0.45f), px(4));
             }
             dl->PopClipRect();
-            if (on) dl->AddRect(p0, p1, rgba(th.focus_ring), 14.0f, 0, 3.0f);
+            if (on) dl->AddRect(p0, p1, rgba(th.focus_ring), px(14), 0, px(3));
 
-            float y = a1.y + 18;
+            float y = a1.y + px(18);
             if (title) ImGui::PushFont(title);
-            dl->PushClipRect(ImVec2(p0.x + 18, y), ImVec2(p1.x - 14, p1.y), true);
-            dl->AddText(nullptr, 0.0f, ImVec2(p0.x + 20, y), rgba(th.text, dim ? 0.55f : 1.0f),
-                        c.game->short_title, nullptr, card_w - 40);
+            dl->PushClipRect(ImVec2(p0.x + px(18), y), ImVec2(p1.x - px(14), p1.y), true);
+            dl->AddText(nullptr, 0.0f, ImVec2(p0.x + px(20), y), rgba(th.text, dim ? 0.55f : 1.0f),
+                        c.game->short_title, nullptr, card_w - px(40));
             const float title_h =
-                ImGui::CalcTextSize(c.game->short_title, nullptr, false, card_w - 40).y;
+                ImGui::CalcTextSize(c.game->short_title, nullptr, false, card_w - px(40)).y;
             if (title) ImGui::PopFont();
-            y += title_h + 6;
+            y += title_h + px(6);
             if (small) ImGui::PushFont(small);
             char line[96];
             std::snprintf(line, sizeof(line), "Game Boy Advance, %s  |  %s", c.game->year,
                           c.game->game_code);
-            dl->AddText(ImVec2(p0.x + 20, y), rgba(th.text_muted), line);
-            y += 30;
+            dl->AddText(ImVec2(p0.x + px(20), y), rgba(th.text_muted), line);
+            y += px(30);
             const unsigned chip = c.state == CardState::Ready ? th.good
                                   : c.state == CardState::ComingSoon ? th.text_muted
                                   : c.state == CardState::ReadyToBuild ? th.accent : th.warn;
             const ImVec2 chip_size = ImGui::CalcTextSize(state_text(c.state));
-            dl->AddRectFilled(ImVec2(p0.x + 20, y), ImVec2(p0.x + 36 + chip_size.x, y + 26),
-                              rgba(chip, 0.16f), 13.0f);
-            dl->AddText(ImVec2(p0.x + 28, y + 4), rgba(chip), state_text(c.state));
-            y += 38;
+            dl->AddRectFilled(ImVec2(p0.x + px(20), y), ImVec2(p0.x + px(36) + chip_size.x, y + px(26)),
+                              rgba(chip, 0.16f), px(13));
+            dl->AddText(ImVec2(p0.x + px(28), y + px(4)), rgba(chip), state_text(c.state));
+            y += px(38);
             if (on)
-                dl->AddText(nullptr, 0.0f, ImVec2(p0.x + 20, y), rgba(th.text_muted),
-                            state_hint(c.state), nullptr, card_w - 40);
+                dl->AddText(nullptr, 0.0f, ImVec2(p0.x + px(20), y), rgba(th.text_muted),
+                            state_hint(c.state), nullptr, card_w - px(40));
             if (small) ImGui::PopFont();
             dl->PopClipRect();
 
             // The card's foot: Play, and the game's own page (settings,
             // controls, mods and cheats). Enter / A and Tab / Y do the same.
             if (!dim) {
-                const float bh = 40.0f, by = p1.y - 14.0f - bh;
-                const float bw = (card_w - 28.0f - 10.0f) * 0.5f;
+                const float bh = px(40), by = p1.y - px(14) - bh;
+                const float bw = (card_w - px(28 + 10)) * 0.5f;
                 struct FootButton { const char* label; const char* keys; bool settings; float x; };
                 const FootButton buttons[2] = {
-                    {"Play", "Enter / A", false, p0.x + 14.0f},
-                    {"Settings", "Tab / Y", true, p0.x + 14.0f + bw + 10.0f},
+                    {"Play", "Enter / A", false, p0.x + px(14)},
+                    {"Settings", "Tab / Y", true, p0.x + px(14) + bw + px(10)},
                 };
                 for (const FootButton& b : buttons) {
                     ImGui::SetCursorScreenPos(ImVec2(b.x, by));
@@ -590,10 +622,10 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
                     ImGui::PopID();
                     const ImVec2 b0(b.x, by), b1(b.x + bw, by + bh);
                     if (b.settings) {
-                        dl->AddRectFilled(b0, b1, rgba(th.background, hovered ? 0.95f : 0.7f), 10.0f);
-                        dl->AddRect(b0, b1, rgba(accent, hovered ? 1.0f : 0.6f), 10.0f, 0, 1.5f);
+                        dl->AddRectFilled(b0, b1, rgba(th.background, hovered ? 0.95f : 0.7f), px(10));
+                        dl->AddRect(b0, b1, rgba(accent, hovered ? 1.0f : 0.6f), px(10), 0, px(1.5f));
                     } else {
-                        dl->AddRectFilled(b0, b1, rgba(accent, hovered ? 1.0f : 0.85f), 10.0f);
+                        dl->AddRectFilled(b0, b1, rgba(accent, hovered ? 1.0f : 0.85f), px(10));
                     }
                     if (body) ImGui::PushFont(body);
                     const ImVec2 ls = ImGui::CalcTextSize(b.label);
@@ -601,14 +633,14 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
                     if (small) ImGui::PushFont(small);
                     const ImVec2 ks = ImGui::CalcTextSize(b.keys);
                     if (small) ImGui::PopFont();
-                    const float total = ls.x + 10.0f + ks.x;
+                    const float total = ls.x + px(10) + ks.x;
                     const float tx = b.x + (bw - total) * 0.5f;
                     const unsigned ink = b.settings ? th.text : th.background;
                     if (body) ImGui::PushFont(body);
                     dl->AddText(ImVec2(tx, by + (bh - ls.y) * 0.5f), rgba(ink), b.label);
                     if (body) ImGui::PopFont();
                     if (small) ImGui::PushFont(small);
-                    dl->AddText(ImVec2(tx + ls.x + 10.0f, by + (bh - ks.y) * 0.5f + 1.0f),
+                    dl->AddText(ImVec2(tx + ls.x + px(10), by + (bh - ks.y) * 0.5f + px(1)),
                                 rgba(ink, 0.65f), b.keys);
                     if (small) ImGui::PopFont();
                     if (clicked) {
@@ -624,7 +656,7 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
         for (const Card& c : cards)
             if (c.state == CardState::NeedsBios) bios_missing = true;
         if (body) ImGui::PushFont(body);
-        const float fy = screen.y - bottom + 30;
+        const float fy = screen.y - bottom + px(30);
         if (!notice.empty() && SDL_GetTicks() < notice_until)
             dl->AddText(ImVec2(margin, fy), rgba(kGold), notice.c_str());
         else if (bios_missing)
@@ -639,7 +671,7 @@ HbPick hb_run_picker(const std::string& exe_dir, const std::string& last_id) {
         if (small) ImGui::PushFont(small);
         const char* legal = "Unofficial fan project. No game files included. Built on gbarecomp by "
                             "Matthew Stanley (mstan).";
-        dl->AddText(ImVec2(margin, screen.y - 30), rgba(kMuted, 0.7f), legal);
+        dl->AddText(ImVec2(margin, screen.y - px(30)), rgba(kMuted, 0.7f), legal);
         if (small) ImGui::PopFont();
 
         ImGui::End();
