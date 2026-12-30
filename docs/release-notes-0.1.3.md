@@ -37,6 +37,8 @@
 - **Windows, folders with Polish or similar letters in the path:** 0.1.1 may have made a second folder with a similar name (for example *Lukasz* next to *Łukasz*). Your settings, controls and added mods are in that one: copy its `.ini` files and its `mods` folder into the real one, replacing the files there. Your saves already are in the real one.
 - **If Hyperbolic closes at start because it can't read a ROM or BIOS path it remembered,** delete `rom_log.cfg`, `rom_log2.cfg`, `rom_buu.cfg` or `bios.cfg` next to `Hyperbolic.exe` and choose the file again. We only know this from a file we damaged on purpose.
 - **On Linux with X11, choosing *Fullscreen* in the menu with a controller can leave the marking stuck on *Window scale*.** Use the mouse there: a click on *Fullscreen* goes back to the window. 0.1.1 does the same.
+- **Soft locks at Kid Buu in Buu's Fury:** a player reported them, and we couldn't recreate them. The controller fix in this version may help, but we don't know. If it still happens, please tell us where you were and which controller you use.
+- **On some laptops F5 changes the brightness.** Hold Fn as well: Fn+Shift+F5 saves and Fn+F5 loads.
 - A controller can need one click on the window before it responds.
 
 > [!NOTE]

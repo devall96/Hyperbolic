@@ -50,7 +50,7 @@ BIOS.
 > rewind isn't tested. On Linux the games have mostly been run by scripts, and nobody has played it on a Steam Deck.
 >
 > **Believe it or not, I made this so I could play it!** That's the reason behind nearly all of my projects: I want to
-> play these games myself, in a nicer way than I could before. I do play them, but between the holidays and dental work,
+> play these games myself, in a nicer way than I could before. I do play them, but
 > playing them all the way through has had to wait a little. After the holidays, a few other testers and I plan to play
 > all three by hand, from start to finish. (devall96)
 

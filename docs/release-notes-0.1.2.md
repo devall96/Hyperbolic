@@ -47,7 +47,7 @@
 > [!NOTE]
 > **It's been tested, but if you run into any issues, please [report them](https://github.com/devall96/Hyperbolic/issues) and I'll look into it.**
 >
-> I'm very crunched for time right now with the holidays and dental work, but I'm still here maintaining all I can! The recomp scene changes and evolves so fast, and I'm just one person doing my best to keep up lol
+> I'm very crunched for time right now, but I'm still here maintaining all I can! The recomp scene changes and evolves so fast, and I'm just one person doing my best to keep up lol
 
 > [!IMPORTANT]
 > **Made with AI.** Written by Claude (Anthropic) through Claude Code, directed and tested by [devall96](https://github.com/devall96). Bring your own ROMs and BIOS: no game files, and no code or data from any game, are included. Not affiliated with the games' owners or publishers, or with Nintendo. Non-commercial use only (gbarecomp is PolyForm Noncommercial 1.0.0).
